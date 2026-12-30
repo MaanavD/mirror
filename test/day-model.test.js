@@ -61,6 +61,19 @@ test('stream: one chronological list with gaps, the next cutoff and bed',()=>{
  assert.deepEqual(st.allDay,['day']);
 });
 
+test('stream: magnesium glycinate sits 10h before the next meeting, not before bed',()=>{
+ const standup={id:'standup',title:'Standup',allDay:false,start:new Date(localInstant('2026-09-07',9,zone)).toISOString(),end:new Date(localInstant('2026-09-07',10,zone)).toISOString(),busy:true};
+ const dance={id:'dance',title:'Raj Dance practice',allDay:false,start:new Date(localInstant('2026-09-07',7,zone)).toISOString(),end:new Date(localInstant('2026-09-07',8,zone)).toISOString(),busy:true};
+ const s=state([dance,standup]),t=localInstant('2026-09-06',11,zone,30),st=streamFor(s,t,sched(s,t));
+ const row=st.rows.find(r=>r.id==='magnesium');
+ assert.ok(row,'supplement row is scheduled');
+ assert.equal(row.title,'Magnesium glycinate');
+ assert.equal(row.at,localInstant('2026-09-06',23,zone));
+ assert.ok(st.rows.some(r=>r.kind==='bed'));
+ // Past its time it drops off rather than lingering as a missed reminder.
+ assert.equal(streamFor(s,localInstant('2026-09-06',23,zone,30),sched(s,localInstant('2026-09-06',23,zone,30))).rows.some(r=>r.id==='magnesium'),false);
+});
+
 test('stream: a stale calendar never claims free time',()=>{
  const s=state([event('a',14,15)]);s.modules.calendar.stale=true;
  const st=streamFor(s,now,sched(s,now));

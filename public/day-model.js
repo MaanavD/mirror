@@ -30,6 +30,20 @@ function likelyMeeting(event) {
     && Number.isFinite(instant(event.start)) && !NON_MEETING.test(String(event.title ?? '').trim()));
 }
 
+// A sleep supplement is timed from the next meeting rather than bed: the
+// evening before an early start lands in the wind-down, before lights out.
+export const MEETING_CUTOFFS = [
+  { id:'magnesium', label:'Magnesium glycinate', hoursBefore:10 },
+];
+
+export function nextMeeting(calendarEntry, now=Date.now(), zone='America/Los_Angeles') {
+  const data=calendarEntry?.data ?? calendarEntry;
+  if(!data || data.configured===false || data.coverageComplete===false) return null;
+  return allEvents(data)
+    .filter(event=>instant(event.start)>now && likelyMeeting(event))
+    .sort((a,b)=>instant(a.start)-instant(b.start))[0] ?? null;
+}
+
 export function firstMeetingTomorrow(calendarEntry, now=Date.now(), zone='America/Los_Angeles') {
   const data=calendarEntry?.data ?? calendarEntry;
   if(!data || data.configured===false || data.coverageComplete===false) return null;
@@ -130,6 +144,16 @@ export function streamFor(state, now=Date.now(), sleep=null, {allCutoffs=false}=
     cursor=Math.max(cursor,end);
   }
   if(ready&&rows.length&&Number.isFinite(bedAt)&&bedAt-cursor>=60*MINUTE)rows.push({kind:'gap',at:cursor,end:bedAt,beforeBed:true});
+  if(ready){
+    const meeting=nextMeeting(m.calendar,now,zone),meetingAt=meeting?instant(meeting.start):NaN;
+    if(Number.isFinite(meetingAt)){
+      for(const c of MEETING_CUTOFFS){
+        const at=meetingAt-c.hoursBefore*60*MINUTE;
+        if(at>now&&at<=horizon)
+          rows.push({kind:'cutoff',id:c.id,at,title:c.label,rule:`${c.hoursBefore}h before next meeting`,sub:`${c.hoursBefore}h before next meeting`,live:false});
+      }
+    }
+  }
   if(Number.isFinite(bedAt)&&bedAt>now){
     const {cutoffs,next}=cutoffsFor(bedAt,now,zone);
     const shown=allCutoffs?cutoffs.filter(c=>!c.past):next?[next]:[];
