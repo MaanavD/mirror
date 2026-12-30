@@ -5,7 +5,7 @@ POST /display/manual, GET /display/status, GET /healthz
 Controls PWM backlight (pwmchip0/pwm0) + inverter enable on GPIO17."""
 import json, os, subprocess, sys, time
 from pwm_brightness import pwm_settings
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 TOKEN = os.environ["AGENT_TOKEN"]
 PWM = "/sys/class/pwm/pwmchip0/pwm0"
@@ -17,6 +17,11 @@ DEFAULT_PCT = 20
 OVERRIDE_FILE = "/opt/pi-agent/manual_override.json"
 MANUAL_DEFAULT_SECONDS = 30 * 60
 MANUAL_MAX_SECONDS = 12 * 60 * 60
+# A client that opens a socket and stops talking used to block the single
+# threaded server inside recvfrom for good: the port stayed open, the process
+# stayed alive, so systemd saw nothing wrong while every write timed out and the
+# panel stayed lit. Every connection now gets a read deadline and a thread.
+CONNECTION_TIMEOUT_SECONDS = max(1.0, float(os.environ.get("AGENT_CONNECTION_TIMEOUT", "10")))
 # A manual "on" at or below this brightness hands the panel back to the presence
 # controller instead of leasing it. The floor is a dim request, not a command to
 # stay lit, so the room can still sleep the mirror on its own.
@@ -226,13 +231,29 @@ def log_peers():
         print(f"peer: ss failed: {e}", flush=True)
 
 class H(BaseHTTPRequestHandler):
+    # HTTP/1.0: one connection per request, so no idle keep-alive socket can
+    # sit on a thread waiting for a client that already went away.
+    protocol_version = "HTTP/1.0"
+
+    def setup(self):
+        super().setup()
+        try:
+            self.connection.settimeout(CONNECTION_TIMEOUT_SECONDS)
+        except OSError:
+            pass
+
     def _send(self, code, obj):
         body = json.dumps(obj).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+            # The caller is gone (a client relay that timed out). Nothing to
+            # answer, and nothing here should take the handler down.
+            self.close_connection = True
 
     def _authed(self):
         return self.headers.get("Authorization", "") == f"Bearer {TOKEN}"
@@ -318,8 +339,15 @@ def self_test():
     print("pi-agent self-test ok")
 
 
+class Server(ThreadingHTTPServer):
+    """Threaded so one stuck client can only ever cost its own thread."""
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 32
+
+
 if __name__ == "__main__":
     if "--self-test" in sys.argv:
         self_test()
     else:
-        HTTPServer(("0.0.0.0", PORT), H).serve_forever()
+        Server(("0.0.0.0", PORT), H).serve_forever()

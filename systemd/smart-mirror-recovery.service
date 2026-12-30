@@ -1,0 +1,16 @@
+[Unit]
+Description=Check mirror Wi-Fi, kiosk and Pi low-voltage alarm
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /opt/pi-agent/mirror_recovery.py
+RuntimeDirectory=smart-mirror-recovery
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=55
+Nice=10
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
