@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   clearWellnessCache,
+  EIGHT_SLEEP_CLIENT,
   emotionFor,
   formatAlarmTime,
   normalizeDayWindow,
@@ -82,8 +83,8 @@ test('fetch shells out to readiness and alarm client, then shapes the wellness l
       sleepTargetSource: 'default 23:30',
     });
     assert.equal(calls.length, 3);
-    assert.deepEqual(calls[0].args.slice(-2), ['/home/hermes/.hermes/scripts/eight_sleep_client.py', 'readiness']);
-    assert.deepEqual(calls[1].args.slice(-2), ['/home/hermes/.hermes/scripts/eight_sleep_client.py', 'wake']);
+    assert.deepEqual(calls[0].args.slice(-2), [EIGHT_SLEEP_CLIENT, 'readiness']);
+    assert.deepEqual(calls[1].args.slice(-2), [EIGHT_SLEEP_CLIENT, 'wake']);
     assert.equal(calls[2].file, 'python3');
     assert.equal(calls[2].args[0], '-c');
     assert.match(calls[2].args[1], /app-api\.8slp\.net\/v2\/users\/\{uid\}\/alarms/);

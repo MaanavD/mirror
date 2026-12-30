@@ -57,7 +57,7 @@ app.get('/api/events', events.handler);
 // Only the room-light state is needed by the Pi brightness controller.
 app.get('/api/lighting', (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json(store.snapshot().modules.nanoleaf ?? { data: null, fetchedAt: null, stale: true });
+  res.json(store.snapshot().modules.lights ?? { data: null, fetchedAt: null, stale: true });
 });
 
 // Read-only telemetry from the Pi sensor controller. The dashboard uses this

@@ -165,6 +165,9 @@ function eventStartMs(event) {
   return Number.isFinite(value) ? value : null;
 }
 
+/** "San Francisco, CA" geocodes to a city centroid, not a destination. */
+export const isBareCity = (location) => /^[\p{L} .'-]+,\s*[A-Z]{2}(?:,\s*(?:USA|United States))?$/u.test(String(location ?? '').trim());
+
 export function findNextEventsWithLocation(calendarData, now, limit = 3) {
   if (!calendarData) return [];
   const nowMs = now.getTime();
@@ -175,7 +178,10 @@ export function findNextEventsWithLocation(calendarData, now, limit = 3) {
         && !event?.past
         && startMs !== null
         && startMs > nowMs
-        && Boolean(String(event.location ?? '').trim());
+        // Work is a trip he knows by heart.
+        && (event.calendarId ?? 'primary') === 'primary'
+        && Boolean(String(event.location ?? '').trim())
+        && !isBareCity(event.location);
     })
     .sort((a, b) => eventStartMs(a) - eventStartMs(b));
   return candidates.slice(0, limit);

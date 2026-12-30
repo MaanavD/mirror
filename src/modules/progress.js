@@ -221,7 +221,7 @@ function outputFor(ledger, snapshots, now, timeZone) {
   let baselineDone = 0;
   let baselineKnown = 0;
   const sourceTrackingSince = {};
-  for (const name of PROGRESS_SOURCES) {
+  for (const { name } of snapshots) {
     const source = ledger.sources[name];
     if (!source) continue;
     baselineDone += source.baselineDone;
@@ -255,7 +255,7 @@ function outputFor(ledger, snapshots, now, timeZone) {
   return {
     weekCount: displayed.length,
     baselineDone,
-    baselineKnown: baselineKnown === PROGRESS_SOURCES.length,
+    baselineKnown: snapshots.length > 0 && baselineKnown === snapshots.length,
     trackingSince: trackingValues[0] ?? null,
     sourceTrackingSince,
     timeZone,
@@ -278,7 +278,9 @@ export const progressModule = {
     const timeZone = config.timezone
       ?? getModule('calendar')?.data?.timeZone
       ?? 'America/Los_Angeles';
-    const snapshots = PROGRESS_SOURCES.map((name) => {
+    // An unregistered module must not contribute cached completions.
+    const sources = PROGRESS_SOURCES.filter(name => name !== 'workboard' || getModule(name) != null);
+    const snapshots = sources.map((name) => {
       const status = sourceEntry(name, getModule(name), now);
       return { name, ...status, entry: getModule(name) };
     });

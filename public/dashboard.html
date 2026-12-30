@@ -10,21 +10,20 @@
 <body>
   <!--
     1080×1920 behind two-way glass: black is mirror, light is screen.
-    Below the top band, everything lives in one column on the left; x 380–1080
-    is left to the reflection. Top band = when + what matters; column = the
-    day; bottom band = ambient. See DESIGN.md.
+    Everything above the footer lives in one column on the left; x 496–1080 is
+    left to the reflection. Column = when, the weather, what matters, the day;
+    footer = ambient. See DESIGN.md.
   -->
   <main id="dashboard">
-    <header class="top" aria-label="Time, weather and what matters now">
-      <div class="when">
+    <div class="column" id="column">
+      <header class="top" aria-label="Time, weather and what matters now">
         <div class="clock"><span id="time">—:—</span><span id="period"></span></div>
-        <div class="date-row"><p class="date" id="date"></p><div id="home"></div></div>
-      </div>
-      <div class="now-weather" id="now-weather"></div>
-      <section class="headline" id="headline" aria-live="polite"></section>
-    </header>
-
-    <div class="column">
+        <p class="deg" id="deg"></p>
+        <p class="date" id="date"></p>
+        <div class="now-weather" id="now-weather"></div>
+        <div id="home"></div>
+        <section class="headline" id="headline" aria-live="polite"></section>
+      </header>
       <section class="block" aria-labelledby="stream-heading">
         <h2 class="rail-label" id="stream-heading">Rest of today</h2>
         <p class="all-day" id="all-day" hidden></p>
@@ -42,7 +41,7 @@
     </div>
 
     <footer class="bottom">
-      <section class="agents" id="agents" aria-label="Agent activity" hidden></section>
+      <section class="threads" id="threads" aria-label="T3 Code threads" hidden></section>
       <section class="music" id="music" aria-label="Now playing" hidden></section>
       <div class="hermy" id="hermy">
         <div class="avatar" aria-hidden="true"><span class="hermy-sprite"></span><span class="signal-bars"><i></i><i></i><i></i><i></i></span></div>

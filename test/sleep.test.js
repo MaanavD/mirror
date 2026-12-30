@@ -79,12 +79,45 @@ test('the /api/state projection round-trips', () => {
   assert.equal(publicSchedule(s, zone).label, '11:30 PM → 7:30 AM');
 });
 
-function rig({ displayOn = false, lights = [] } = {}) {
+test('an armed alarm starts the dark window at the wind-down', () => {
+  const armedAt = (hour, minute = 0) => {
+    const now = at('2026-09-26', hour, minute);
+    return sleepSchedule({ now, zone, calendar: calendar([], now),
+      wellness: entry({ alarmAt: iso(at('2026-09-27', 8, 50)) }, now) });
+  };
+  const evening = armedAt(23);
+  assert.equal(evening.armed, true);
+  assert.equal(evening.wakeAt, at('2026-09-27', 8, 50));
+  assert.equal(evening.wakeBasis, 'alarm');
+  assert.equal(evening.locked, true, 'an armed alarm owns the night, clock or not');
+  assert.equal(evening.phase, 'winddown', 'the layout on the glass still turns over at the grace time');
+  assert.equal(evening.darkFrom, at('2026-09-26', 22, 30));
+  assert.equal(armedAt(22).locked, false, 'the glass is still awake before the wind-down');
+
+  const idleAt = (hour, minute = 0) => {
+    const now = at('2026-09-26', hour, minute);
+    return sleepSchedule({ now, zone, calendar: calendar([], now) });
+  };
+  assert.equal(idleAt(23).locked, false, 'without an alarm the grace period stands');
+  assert.equal(idleAt(1, 30).locked, true);
+});
+
+test('the alarm time ends the dark window', () => {
+  const wake = at('2026-09-27', 8, 50);
+  const now = at('2026-09-27', 8, 51);
+  const s = sleepSchedule({ now, zone, calendar: calendar([], now),
+    wellness: entry({ alarmAt: iso(at('2026-09-28', 8, 50)) }, now) });
+  assert.equal(s.wakeAt, wake, 'this morning\'s alarm is the one that opened the night');
+  assert.equal(s.locked, false);
+});
+
+function rig({ displayOn = false, lights = [], wellness = null } = {}) {
   const holds = [];
   const store = {
     displayOn,
     sleep: null,
-    modules: { calendar: calendar([], Date.now()), nanoleaf: entry({ lights }, Date.now()) },
+    modules: { calendar: calendar([], Date.now()), lights: entry({ lights }, Date.now()),
+      ...(wellness ? { wellness } : {}) },
     snapshot() { return { modules: this.modules }; },
     setSleep(v) { this.sleep = v; },
     setDisplay(v) { this.displayOn = v; },
@@ -116,7 +149,7 @@ test('guard: lights on at 3 AM keep the night dark; a manual on releases it', as
   const { guard, store, holds } = rig({ lights: [light('a', false)] });
   const t = at('2026-09-27', 2);
   await guard.tick(t);
-  store.modules.nanoleaf = entry({ lights: [light('a', true)] }, Date.now());
+  store.modules.lights = entry({ lights: [light('a', true)] }, Date.now());
   await guard.tick(t + 30_000);
   assert.deepEqual(holds.map((h) => h[0]), ['off']);
   assert.equal(store.sleep.locked, true);
@@ -131,6 +164,19 @@ test('guard: releases at the wake time', async () => {
   await guard.tick(at('2026-09-27', 8, 31));
   assert.equal(store.sleep.phase, 'morning');
   assert.deepEqual(holds.map((h) => h[0]), ['off', 'auto']);
+});
+
+test('guard: an armed alarm holds the panel dark from the wind-down', async () => {
+  const t = at('2026-09-26', 23);
+  const wellness = entry({ alarmAt: iso(at('2026-09-27', 8, 50)) }, t);
+  const { guard, store, holds } = rig({ wellness });
+  await guard.tick(t);
+  assert.equal(store.sleep.locked, true);
+  assert.deepEqual(holds.map((h) => h[0]), ['off']);
+  assert.equal(holds[0][1], Math.round((at('2026-09-27', 8, 50) - t) / 1000),
+    'the hold expires at the alarm, not at bed + 8h');
+  await guard.noteManual('on', t + 60_000);
+  assert.equal(store.sleep.locked, false, 'a person can still take the glass back');
 });
 
 test('guard: SLEEP_GUARD=0 publishes the schedule but never holds', async () => {

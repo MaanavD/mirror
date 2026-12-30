@@ -1,18 +1,20 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { execFile as execFileCallback } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 
 const execFile = promisify(execFileCallback);
 
-export const EIGHT_SLEEP_CLIENT = '/home/hermes/.hermes/scripts/eight_sleep_client.py';
+export const EIGHT_SLEEP_CLIENT = join(homedir(), '.local/share/health-sync/eight_sleep_client.py');
 export const EIGHT_SLEEP_ALARMS = 'https://app-api.8slp.net/v2/users/{uid}/alarms';
-export const EIGHT_SLEEP_ENV_FILE = '/home/hermes/.hermes/.env';
+export const EIGHT_SLEEP_ENV_FILE = join(homedir(), '.config/smart-mirror/eight-sleep.env');
 export const CACHE_TTL_MS = 30 * 60_000;
 export const DEFAULT_SLEEP_HOURS = 8;
 export const DEFAULT_WAKE_DAY_CUTOFF_HOUR = 4;
 // Maanav's standing target bed time; wellness/profile.json overrides it.
 export const DEFAULT_TARGET_BEDTIME = '23:30';
-export const DEFAULT_WELLNESS_PROFILE_FILE = '/home/maanav/.hermes/wellness/profile.json';
+export const DEFAULT_WELLNESS_PROFILE_FILE = join(homedir(), '.config/smart-mirror/wellness.json');
 // A recorded night longer than this is a bad session, not a night of sleep.
 const MAX_SESSION_HOURS = 16;
 

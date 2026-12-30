@@ -1,9 +1,8 @@
 /* Mirror layout. Black is glass; every lit pixel is a choice.
    Geometry of record (1080×1920):
-     top band     y 36–300, full width           clock · weather · headline
-     column       x 56–368,  y 348–1520          rest of today · focus · coming up
-     bottom band  y 1552–1872, full width        agents · music · Hermy
-     reflection   x 368–1080, y 300–1552         empty: that's you */
+     column       x 56–496,  y 34–1540           time · weather · headline · the day
+     footer       y 1566–1876, full width        threads · music · Hermy
+     reflection   x 496–1080, y 0–1540           empty: that's you */
 :root {
   color-scheme: dark;
   --bg: #000;
@@ -17,7 +16,7 @@
   --clock: #d8f4f6;
   --pixel: 'Press Start 2P', ui-monospace, monospace;
   --terminal: 'VT323', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --rail: 312px;
+  --rail: 440px;
   --edge: 56px;
 }
 /* After the blue-light cutoff the glass goes warm, like everything else should. */
@@ -30,7 +29,7 @@ html, body { margin: 0; background: var(--bg); overflow: hidden; }
 body { color: var(--text); font: 26px/1.15 var(--terminal); -webkit-font-smoothing: antialiased; cursor: none; }
 p, h1, h2, h3, ol { margin: 0; padding: 0; }
 ol { list-style: none; }
-[hidden] { display: none !important; }
+[hidden], .cut { display: none !important; }
 
 #dashboard {
   position: relative; width: 1080px; height: 1920px; transform-origin: top left;
@@ -38,127 +37,137 @@ ol { list-style: none; }
 }
 body.soft-off #dashboard { opacity: 0; }
 
-/* ── top band ─────────────────────────────────────────────────────────── */
-.top { position: absolute; left: var(--edge); right: var(--edge); top: 34px;
-  display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'when weather' 'headline headline'; column-gap: 32px; }
-.when { grid-area: when; }
-.clock { display: flex; align-items: baseline; gap: 12px; font-variant-numeric: tabular-nums; }
+/* ── time, weather, headline ──────────────────────────────────────────── */
+.column { position: absolute; left: var(--edge); top: 34px; width: 640px; max-height: 1506px; overflow: hidden;
+  display: flex; flex-direction: column; gap: 36px; }
+/* When, then outside. Two lines each at a glance; the rest waits for someone who
+   stays. This row alone may run past the column, to about x 640. */
+.block, .headline { width: var(--rail); }
+.top { display: grid; grid-template-columns: 304px auto; column-gap: 49px; justify-content: start; align-items: baseline; }
+.top::before { content: ''; grid-area: 1 / 2 / 3; align-self: stretch; width: 1px; margin: 22px 0 6px -25px; background: var(--line); }
+.clock { grid-area: 1 / 1; } .deg { grid-area: 1 / 2; }
+.date { grid-area: 2 / 1; } .now-weather { grid-area: 2 / 2; align-self: baseline; }
+.top:has(.deg:empty)::before { display: none; }
+.clock { display: flex; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; }
 #time { font: 140px/.84 var(--terminal); letter-spacing: -.02em; color: var(--clock); }
 #period { font: 30px var(--terminal); color: var(--muted); }
-.date-row { display: flex; align-items: center; gap: 28px; margin-top: 8px; }
-.date { font: 30px/1.1 var(--terminal); color: var(--secondary); }
+.deg { display: flex; align-items: baseline; gap: 14px; font: 90px/.84 var(--terminal); }
+.deg .glyph { font: 44px/1 system-ui, sans-serif; color: var(--accent); }
+.date, .now-weather { margin-top: 10px; font: 30px/1.1 var(--terminal); color: var(--secondary); white-space: nowrap; }
+.now-weather .call { color: var(--accent); }
+.now-weather .uv { color: var(--amber); }
+.now-weather .more { color: var(--muted); }
+#home, .headline { grid-column: 1 / -1; }
+#home { margin-top: 14px; }
+.now-weather .more, #home { display: none; }
+.linger .now-weather .more, .linger #home { display: block; }
 
-.now-weather { grid-area: weather; justify-self: end; text-align: right; padding-top: 4px; }
-.now-weather .temp { display: flex; align-items: flex-start; justify-content: flex-end; gap: 14px; }
-.now-weather .glyph { font: 44px/1.4 system-ui, sans-serif; color: var(--accent); }
-.now-weather .deg { font: 100px/.84 var(--terminal); }
-.now-weather .cond { margin-top: 8px; font: 28px/1.1 var(--terminal); color: var(--secondary); }
-.now-weather .range { margin-top: 2px; font: 24px var(--terminal); color: var(--muted); }
-.now-weather .call { margin-top: 2px; font: 24px var(--terminal); color: var(--accent); }
-.now-weather .uv { margin-top: 2px; font: 24px var(--terminal); color: var(--amber); }
-.now-weather .uv.low, .now-weather .uv.past { color: var(--muted); }
-
-/* One line of context, then the thing itself. Ends by y≈300: above the face. */
-.headline { grid-area: headline; margin-top: 16px; padding: 12px 0 0 24px; border-top: 1px solid var(--line); position: relative; min-height: 96px; }
-.headline::before { content: ''; position: absolute; left: 0; top: 16px; bottom: 4px; width: 4px; background: var(--accent); }
-.headline .label { display: flex; align-items: center; gap: 14px; height: 30px; font: 27px/1 var(--terminal); color: var(--secondary); white-space: nowrap; }
-.headline .kw { flex: none; font: 14px/1 var(--pixel); color: var(--accent); text-transform: uppercase; padding-top: 2px; }
-.headline .ctx { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.headline .title { margin-top: 4px; font: 50px/1 var(--terminal); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The one thing that matters now. */
+.headline { margin-top: 28px; padding: 20px 0 2px 24px; border-top: 1px solid var(--line); position: relative; }
+.headline:empty { display: none; }
+.headline::before { content: ''; position: absolute; left: 0; top: 20px; bottom: 2px; width: 4px; background: var(--accent); }
+.headline .kw { font: 14px/1.4 var(--pixel); color: var(--accent); text-transform: uppercase; }
+.headline .title { margin-top: 6px; font: 48px/.98 var(--terminal); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.headline .ctx { margin-top: 6px; font: 26px/1.1 var(--terminal); color: var(--secondary);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .headline.soon::before { background: var(--amber); }
 .headline.soon .kw { color: var(--amber); }
 .headline.calm::before { background: var(--muted); }
 .headline.night::before { background: var(--muted); }
-.headline .bar { position: absolute; left: 24px; bottom: -8px; width: 480px; height: 2px; background: var(--line); }
+.headline .bar { position: relative; margin-top: 12px; height: 2px; background: var(--line); }
 .headline .bar span { position: absolute; inset: 0 auto 0 0; background: var(--accent); }
 
-/* ── rails ────────────────────────────────────────────────────────────── */
-.column { position: absolute; left: var(--edge); top: 348px; width: var(--rail); max-height: 1172px; overflow: hidden;
-  display: flex; flex-direction: column; gap: 40px; }
-.rail-label { font: 12px/1.6 var(--pixel); color: #a9cddb; text-transform: uppercase; padding-bottom: 10px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+/* ── the day ──────────────────────────────────────────────────────────── */
+.rail-label { font: 13px/1.6 var(--pixel); color: #a9cddb; text-transform: uppercase; padding-bottom: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
 .warm .rail-label { color: var(--secondary); }
-.note { margin-top: 14px; font: 21px/1.2 var(--terminal); color: var(--muted); }
+.note { margin-top: 14px; font: 24px/1.2 var(--terminal); color: var(--muted); }
 .empty { font: 24px/1.2 var(--terminal); color: var(--muted); }
-.all-day { margin: -4px 0 16px; font: 22px/1.2 var(--terminal); color: var(--secondary); }
+.all-day { margin: -4px 0 16px; font: 25px/1.2 var(--terminal); color: var(--secondary); }
 .all-day::before { content: 'ALL DAY  '; color: var(--muted); }
 
 /* The stream: one spine, one row grammar. meta line, then the thing. */
-.stream { position: relative; display: flex; flex-direction: column; gap: 22px; padding-left: 24px; }
+.stream { position: relative; display: flex; flex-direction: column; gap: 20px; padding-left: 24px; }
 .stream::before { content: ''; position: absolute; left: 5px; top: 10px; bottom: 10px; width: 1px; background: var(--line); }
 .stream li { position: relative; min-width: 0; }
 .stream li::before { content: ''; position: absolute; left: -24px; top: 6px; width: 11px; height: 11px; border: 1px solid var(--muted); background: var(--bg); }
-.stream .meta { font: 21px/1.15 var(--terminal); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stream .title { margin-top: 3px; font: 29px/1.08 var(--terminal); overflow-wrap: anywhere;
+.stream .meta { font: 24px/1.1 var(--terminal); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stream .title { margin-top: 2px; font: 31px/1.05 var(--terminal); overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.stream .sub { margin-top: 3px; font: 21px/1.15 var(--terminal); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stream .sub { margin-top: 2px; font: 24px/1.1 var(--terminal); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stream .now::before { background: var(--accent); border-color: var(--accent); }
 .stream .now .meta { color: var(--accent); }
 .stream .soon::before { border-color: var(--amber); }
 .stream .soon .meta { color: var(--amber); }
 .stream .gap::before { top: 4px; left: -21px; width: 5px; height: 5px; border: 0; background: var(--muted); }
-.stream .gap .title { font-size: 23px; color: var(--muted); margin: 0; }
+.stream .gap .title { font-size: 26px; color: var(--muted); margin: 0; }
 .stream .cutoff::before, .stream .bed::before { transform: rotate(45deg) scale(.8); }
-.stream .cutoff .title { font-size: 25px; color: var(--secondary); }
+.stream .cutoff .title { font-size: 28px; color: var(--secondary); }
 .stream .cutoff.live::before { border-color: var(--amber); }
 .stream .cutoff.live .meta { color: var(--amber); }
 .stream .bed::before { background: var(--muted); }
-.stream .bed .title { font-size: 25px; color: var(--secondary); }
+.stream .bed .title { font-size: 28px; color: var(--secondary); }
 .stream .slept::before { background: var(--accent); border-color: var(--accent); transform: rotate(45deg) scale(.8); }
 .stream .slept .meta { color: var(--accent); }
 .stream .slept.missing::before { background: var(--bg); border-color: var(--muted); }
 .stream .slept.missing .meta { color: var(--muted); }
 .stream .day-break { margin-top: 6px; padding-top: 14px; border-top: 1px dashed var(--line); }
 .stream .day-break::before { display: none; }
-.stream .day-break .meta { font: 12px/1.6 var(--pixel); color: var(--muted); text-transform: uppercase; }
+.stream .day-break .meta { font: 13px/1.6 var(--pixel); color: var(--muted); text-transform: uppercase; }
 .stream .extra { display: none; }
 .linger .stream .extra { display: block; }
 
-/* Right rail blocks share the stream's meta/title grammar. */
+/* These share the stream's meta/title grammar. */
 /* One text edge (x 80) for everything under a label; labels hang at x 56. */
 #focus, #ahead { padding-left: 24px; }
 .item + .item { margin-top: 18px; }
-.item .meta { font: 20px/1.15 var(--terminal); color: var(--accent); text-transform: uppercase; }
-.item .title { margin-top: 3px; font: 27px/1.08 var(--terminal); overflow-wrap: anywhere;
+.item .meta { font: 23px/1.1 var(--terminal); color: var(--accent); text-transform: uppercase; }
+.item .title { margin-top: 2px; font: 30px/1.05 var(--terminal); overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .item.extra { display: none; }
 .linger .item.extra { display: block; }
 .count { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 12px; align-items: baseline; }
 .count + .count { margin-top: 14px; }
-.count .kind { grid-column: 1 / -1; font: 18px/1.2 var(--terminal); color: var(--muted); text-transform: uppercase; }
-.count .what { font: 27px/1.1 var(--terminal); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.count .days { font: 27px/1.1 var(--terminal); white-space: nowrap; text-align: right; }
-.count .days small { font-size: 21px; color: var(--muted); margin-left: 6px; }
-.week { margin-top: 14px; font: 22px var(--terminal); color: var(--muted); }
+.count .kind { grid-column: 1 / -1; font: 22px/1.15 var(--terminal); color: var(--muted); text-transform: uppercase; }
+.count .what { font: 30px/1.05 var(--terminal); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.count .days { font: 30px/1.05 var(--terminal); white-space: nowrap; text-align: right; }
+.count .days small { font-size: 24px; color: var(--muted); margin-left: 6px; }
+.week { margin-top: 14px; font: 25px var(--terminal); color: var(--muted); }
 .week strong { font-weight: 400; color: var(--accent); }
-.lights { display: flex; flex-wrap: wrap; gap: 6px 18px; font: 21px/1.2 var(--terminal); color: var(--muted); }
+.lights { display: flex; gap: 20px; font: 24px/1.2 var(--terminal); color: var(--muted); }
 .light { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; line-height: 1; }
 .light i { width: 8px; height: 8px; border: 1px solid var(--muted); }
 .light.on { color: var(--secondary); }
 .light.on i { background: var(--accent); border-color: var(--accent); }
-.light .pct { display: none; color: var(--muted); }
-.linger .light .pct { display: inline; }
+.light .pct { color: var(--muted); }
 
-/* ── bottom band ──────────────────────────────────────────────────────── */
+/* ── footer ──────────────────────────────────────────────────────── */
 .bottom { position: absolute; left: var(--edge); right: var(--edge); bottom: 44px; display: flex; flex-direction: column; gap: 26px; }
-.agents { display: flex; align-items: flex-end; gap: 12px; min-width: 0; }
-.agents .status { font: 12px/1.6 var(--pixel); color: var(--muted); text-transform: uppercase; margin-right: auto; align-self: center; }
-.agent { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 150px; }
-.agent-sprite { flex: 0 0 48px; width: 48px; height: 48px; background: url('/hermy-sheet-v4.png') 0 0/192px 96px no-repeat; image-rendering: pixelated;
-  filter: hue-rotate(var(--agent-hue,0deg)); animation: agent-work 1.6s steps(1,end) infinite; }
-.agent.waiting .agent-sprite { animation: none; opacity: .7; }
-.agent .name { font: 22px/1.1 var(--terminal); color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 92px; }
-.agents .agent-more { font: 12px/1.6 var(--pixel); color: var(--muted); align-self: center; }
-/* Work agents take the second colour so a glance across the glass sorts them
-   from the personal ones; a waiting agent is amber whoever it belongs to. */
-.agent.work .name { color: var(--work); }
-.agent.waiting .name { color: var(--amber); }
-.agent .task { display: none; font: 20px/1.1 var(--terminal); color: var(--secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.linger .agent .task { display: block; }
-.agent-copy { min-width: 0; }
+.threads { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.threads .status { flex: none; margin-right: auto; font: 13px/1.6 var(--pixel); color: var(--muted); text-transform: uppercase; }
+.threads .status span { display: block; }
+.threads .status .running { color: var(--accent); }
+.threads .status .waiting { color: var(--amber); }
+.thread { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 250px; }
+.thread-sprite { flex: 0 0 48px; width: 48px; height: 48px; background: url('/hermy-sheet-v4.png') 0 0/192px 96px no-repeat; image-rendering: pixelated;
+  animation: thread-work 1.6s steps(1,end) infinite; }
+.thread-copy { min-width: 0; }
+.thread .name { font: 24px/1  var(--terminal); color: var(--accent); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.thread .since { display: none; font: 22px/1.1 var(--terminal); color: var(--muted); white-space: nowrap; }
+.linger .thread .since { display: block; }
+.threads .thread-more { font: 13px/1.6 var(--pixel); color: var(--muted); }
+/* Work threads take the second colour so a glance across the glass sorts them
+   from the personal ones; a waiting thread is amber whoever it belongs to. */
+.thread.work .thread-sprite { filter: hue-rotate(90deg); }
+.thread.work .name { color: var(--work); }
+.thread.waiting .thread-sprite { animation: none; opacity: .7; }
+.thread.waiting .name { color: var(--amber); }
 .music { display: flex; align-items: center; gap: 16px; }
 .music img { width: 56px; height: 56px; object-fit: cover; opacity: .85; }
 .music .copy { min-width: 0; flex: 1; }
-.music .meta { font: 12px/1.6 var(--pixel); color: var(--muted); text-transform: uppercase; }
+.music .meta { font: 13px/1.6 var(--pixel); color: var(--muted); text-transform: uppercase; }
 .music .title { font: 27px/1.1 var(--terminal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .music .title span { color: var(--muted); }
 .music .progress { margin-top: 6px; height: 2px; max-width: 420px; background: var(--line); }
@@ -167,7 +176,7 @@ body.soft-off #dashboard { opacity: 0; }
 .hermy-copy { min-width: 0; flex: 1; }
 #hermy-note { font: 30px/1.14 var(--terminal); color: var(--secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .speaking #hermy-note { color: var(--text); }
-#quote-author { margin-top: 6px; font: 21px var(--terminal); color: var(--muted); }
+#quote-author { margin-top: 6px; font: 24px var(--terminal); color: var(--muted); }
 .avatar { position: relative; display: grid; place-items: center; flex: 0 0 104px; width: 104px; height: 112px; }
 .hermy-sprite { display: block; width: 104px; height: 104px; background: url('/hermy-sheet-v4.png') 0 0/416px 208px no-repeat; image-rendering: pixelated;
   animation: hermy-sheet-idle 3.2s steps(1,end) infinite, hermy-ready 1.6s steps(1,end) infinite; }
@@ -180,17 +189,17 @@ body.soft-off #dashboard { opacity: 0; }
 
 /* ── phases ───────────────────────────────────────────────────────────── */
 /* Wind-down: no work on the glass. */
-.phase-winddown #focus-block, .phase-winddown .agents { display: none; }
+.phase-winddown #focus-block, .phase-winddown .threads { display: none; }
 /* Bedtime and night: a clock and one sentence. The mirror is a mirror. */
-.phase-bedtime .column, .phase-bedtime .bottom, .phase-night .column, .phase-night .bottom,
-.phase-bedtime .now-weather, .phase-night .now-weather, .phase-bedtime #home, .phase-night #home { display: none; }
+:is(.phase-bedtime, .phase-night) :is(.block, .bottom, .now-weather, .deg, #home) { display: none; }
+.phase-bedtime .top::before, .phase-night .top::before { display: none; }
 .phase-bedtime #dashboard, .phase-night #dashboard { filter: brightness(.6); }
 .phase-night #dashboard { filter: brightness(.4); }
 .phase-bedtime #time, .phase-night #time { font-size: 128px; }
 
 .example-bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 4px; color: var(--amber); font: 14px ui-monospace, monospace; text-align: center; z-index: 2; }
 
-@keyframes agent-work { 0%,100% { background-position:0 0;transform:translateY(0); }25%,75% { background-position:-48px 0;transform:translateY(-1px); }50% { background-position:-144px 0;transform:translateY(-2px); } }
+@keyframes thread-work { 0%,100% { background-position:0 0;transform:translateY(0); }25%,75% { background-position:-48px 0;transform:translateY(-1px); }50% { background-position:-144px 0;transform:translateY(-2px); } }
 @keyframes hermy-sheet-idle { 0%,50%,100% { background-position:0 0; }12.5%,37.5%,62.5%,93.75% { background-position:-104px 0; }25%,75%,85% { background-position:-312px 0; }81.25% { background-position:-208px 0; } }
 @keyframes hermy-ready { 0%,100% { transform:translateY(0); }25%,75% { transform:translateY(-1px); }50% { transform:translateY(-2px); } }
 @keyframes hermy-sheet-talk { 0% { background-position:0 -104px; }25% { background-position:-104px -104px; }50% { background-position:-208px -104px; }75%,100% { background-position:-312px -104px; } }

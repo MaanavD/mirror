@@ -31,7 +31,8 @@ npm run dev            # MOCK=1, watch mode
 - `http://localhost:8390/` — the dashboard (looks correct only at 1080×1920)
 - `http://localhost:8390/dashboard` — the same canvas scaled to fit any window
 - `http://localhost:8390/dashboard?example=<kind>` — pinned scenarios: `day`, `now`,
-  `soon`, `morning`, `winddown`, `bedtime`, `quiet`, `agents`, `linger`, `stale`
+  `soon`, `morning`, `winddown`, `bedtime`, `quiet`, `threads`, `linger`, `leave`,
+  `alarm`, `stale`
 - `http://localhost:8390/healthz` — per-module fetch status
 
 Mock mode serves a full varied day: all-day + timed events across today and
@@ -79,14 +80,14 @@ reference; the table below is the summary.
 | Key | Default | Notes |
 | --- | --- | --- |
 | `PORT` | `8390` | Kiosk URL is `http://<host>:8390` |
-| `LAT` / `LON` | Seattle | Passed straight to Open-Meteo |
+| `LAT` / `LON` | San Francisco | Passed straight to Open-Meteo |
 | `TIMEZONE` | `America/Los_Angeles` | Drives today/tomorrow, 4am rotation, schedule |
 | `GOOGLE_CLIENT_SECRET_FILE` | `secrets/client_secret.json` | `{installed:{client_id,client_secret}}` |
 | `GOOGLE_TOKEN_FILE` | `secrets/token.json` | `{refresh_token}` |
 | `GOOGLE_CALENDAR_IDS` | — | Comma-separated; merged chronologically |
 | `NOTION_TOKEN` | — | Empty ⇒ todos module is a stub |
 | `NOTION_DATABASE_ID` | `881a4949…b939` | |
-| `HA_URL` | `http://127.0.0.1:8123` | Home Assistant REST endpoint for Nanoleaf state |
+| `HA_URL` | `http://127.0.0.1:8123` | Home Assistant REST endpoint for the lamps |
 | `HA_TOKEN_FILE` | `/home/hermes/.hermes/ha_token` | Read server-side; never exposed to the browser |
 | `ZENQUOTES_MODE` | `today` | `today` or `random` |
 | `DISPLAY_TOKEN` | — | Bearer token for `/api/display/*`; empty ⇒ 503 |
@@ -99,7 +100,7 @@ reference; the table below is the summary.
 | `MOCK` | `0` | `1` ⇒ every module serves mock data |
 
 Refresh cadences are code, not config: weather 15 min, calendar 5 min, notion
-5 min, Nanoleaf 15 sec, quote once daily at 04:00 local.
+5 min, lights 15 sec, quote once daily at 04:00 local.
 
 ---
 
@@ -330,7 +331,9 @@ ignores the escalation, and `prefers-reduced-motion` disables it everywhere.
 `src/night-guard.js` keeps the panel dark while you sleep. The schedule
 (`public/sleep-model.js`, shared with the dashboard) is:
 
-- **bed** = first meeting tomorrow − 8.5h, never later than `SLEEP_LATEST_BED` (00:30)
+- **bed** = first meeting tomorrow − 8.5h, never later than `SLEEP_LATEST_BED` (00:30).
+  `SLEEP_PLAN` changes that latest time from a given evening on. Meetings where
+  you are an optional guest are ignored
 - **night** starts `SLEEP_LOCK_GRACE_MIN` after bed and lasts until **wake**: the
   enabled Eight Sleep alarm, or bed + `SLEEP_HOURS`
 
@@ -472,6 +475,10 @@ src/
     quote.js           zenquotes + tone filter + local fallback
     quotes-fallback.json
     notion.js          todos (stub until the DB is shared)
+    threads.js         T3 Code threads that are not settled, on every machine in T3_SERVERS
+    lights.js          the four bedroom lamps, from Home Assistant
+    alarm.js           the next wake alarm (Echo and Eight Sleep), from Home Assistant
+    year.js            trips, weddings, birthdays: Notion Goals Tracker + calendar
 public/
   dashboard.html/.css/.js         the mirror page (hot-reloads on deploy)
   day-model.js                    headline + "rest of today" stream (pure)

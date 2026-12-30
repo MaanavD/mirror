@@ -1,8 +1,8 @@
-import {fresh, instant, dateKey, timeLabel, allEvents, MINUTE} from './attention.js';
+import {fresh, instant, dateKey, timeLabel, allEvents, horizonFor, uvDayFor, MINUTE} from './attention.js';
 
 export function lightingFor(entry, now=Date.now()) {
-  const lights=fresh(entry,'nanoleaf',now)?entry.data?.lights:[];
-  return [['light.shapes_a418','Flower'],['light.shapes_dedf','Bedstagons']].map(([id,name])=>{
+  const lights=fresh(entry,'lights',now)?entry.data?.lights:[];
+  return [['light.hue_go_1','Go'],['light.hue_iris_1','Iris'],['light.bedroom_lamp','Lamp'],['light.bedroom_lantern','Lantern']].map(([id,name])=>{
     const light=lights?.find(light=>light.entityId===id);
     const status=light?.on===true?'on':light?.on===false?'off':'unknown';
     const percent=status==='on'&&Number.isFinite(light.brightness)?Math.round(Math.max(0,Math.min(255,light.brightness))/255*100):null;
@@ -26,7 +26,7 @@ const nextDay=day=>new Date(Date.parse(day+'T12:00:00Z')+86400000).toISOString()
 const NON_MEETING = /\b(?:workout|gym|lift|strength training|weight training|cardio|yoga|pilates|run(?:ning)?|zone\s*2|bouldering|climb(?:ing)?|dance(?:\s+practice)?|laundry|shower|drive|commute|walk|breakfast|lunch|dinner|appointment|reservation|errand|sleep|bed|mirror work)\b/i;
 
 function likelyMeeting(event) {
-  return Boolean(event && !event.allDay && event.busy !== false
+  return Boolean(event && !event.allDay && event.busy !== false && event.optional !== true
     && Number.isFinite(instant(event.start)) && !NON_MEETING.test(String(event.title ?? '').trim()));
 }
 
@@ -47,23 +47,23 @@ export function nightSkincareFor(dayKey) {
   if (dayOfWeek === 0) {
     return {
       title: 'Dokdo · Pen 0.5mm · Illiyoon',
-      sub: 'Pure HA glide · no Biacna/minox 24h',
+      sub: 'Pure HA glide · no tretinoin/minox 24h',
     };
   }
   if (dayOfWeek === 5 || dayOfWeek === 6) {
     return {
       title: 'Dokdo · Barrier · Illiyoon',
-      sub: 'Pre-pen: Biacna paused 48h',
+      sub: 'Pre-pen: tretinoin paused 48h',
     };
   }
   if (dayOfWeek === 1) {
     return {
       title: 'Dokdo · Barrier · Illiyoon',
-      sub: 'Post-pen: 24h recovery, no Biacna/minox',
+      sub: 'Post-pen: 24h recovery, no tretinoin/minox',
     };
   }
   return {
-    title: 'Dokdo · Biacna · Illiyoon',
+    title: 'Dokdo · Tretinoin · Illiyoon',
     sub: 'Pea-sized, buffer with cream',
   };
 }
@@ -146,7 +146,8 @@ export function streamFor(state, now=Date.now(), sleep=null, {allCutoffs=false}=
   const upcoming=rows.some(r=>r.kind==='event');
   const tomorrow=ready&&!upcoming?timedEvents(m,now).filter(e=>instant(e.start)>=horizon).slice(0,2)
     .map(e=>({kind:'tomorrow',id:e.id,at:instant(e.start),end:instant(e.end),title:e.title,location:e.location??null})):[];
-  const allDay=ready?allEvents(m.calendar.data).filter(e=>e.allDay&&dateKey(instant(e.start),zone)<=dateKey(now,zone)
+  // A months-long booking is where he lives, not what today is.
+  const allDay=ready?allEvents(m.calendar.data).filter(e=>e.allDay&&!/^stay at /i.test(e.title)&&dateKey(instant(e.start),zone)<=dateKey(now,zone)
     &&dateKey(Number.isFinite(instant(e.end))?instant(e.end)-1:instant(e.start),zone)>=dateKey(now,zone)).map(e=>e.title):[];
   return {rows,tomorrow,allDay,calendarReady:ready,zone};
 }
@@ -168,6 +169,35 @@ export function lastNightFor(state, now=Date.now()) {
 }
 
 /**
+ * What wakes him from the night `sleep` describes. Null when Home Assistant can't
+ * say. `how` names the second device, or that there isn't one.
+ */
+export function alarmFor(state, now, sleep, zone) {
+  const entry=state?.modules?.alarm,a=fresh(entry,'alarm',now)?entry.data:null;
+  if(!a?.known)return null;
+  const at=instant(a.at),t=v=>timeLabel(instant(v),zone);
+  if(!(at>Math.max(now,sleep.bedAt)&&at-sleep.bedAt<=16*60*MINUTE))return {at:null};
+  const how=a.alone?`${a.echo?'Echo':'Eight Sleep'} only`:a.at===a.echo?a.bed&&`Eight Sleep ${t(a.bed)}`:a.echo&&`Echo ${t(a.echo)}`;
+  return {at,how:[how,a.lampsAt&&instant(a.lampsAt)>now?`lights ${t(a.lampsAt)}`:null].filter(Boolean).join(' · ')};
+}
+
+const DAY_MS=86400000,noon=day=>Date.parse(`${day}T12:00:00Z`);
+const monthDay=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric'});
+/** Flights, milestones, trips, weddings and birthdays, soonest first. Nothing that has started: today has its own list. */
+export function aheadFor(state, now, zone, {limit=3,skip=[]}={}) {
+  const m=state?.modules??{},today=dateKey(now,zone);
+  const name=label=>String(label).toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()).replace(/\bSf\b/g,'SF');
+  const counted=(horizonFor(m.countdown,now,zone)?.items??[]).map(i=>({days:i.days,title:name(i.label),
+    kind:i.kind==='flight'?['Trip',...(i.via?.length?[`via ${i.via.map(name).join(', ')}`]:[])].join(' · '):'Milestone'}));
+  const plans=(fresh(m.year,'year',now)?m.year.data?.plans??[]:[]).filter(p=>p.from>today&&!skip.includes(p.title)).map(p=>{
+    const from=monthDay.format(noon(p.from)),to=monthDay.format(noon(p.to)),same=from.split(' ')[0]===to.split(' ')[0];
+    return {days:Math.round((noon(p.from)-noon(today))/DAY_MS),title:p.title,
+      kind:[p.to>p.from?`${from}–${same?to.split(' ')[1]:to}`:from,p.tentative?'maybe':null].filter(Boolean).join(' · ')};
+  });
+  return [...counted,...plans].sort((a,b)=>a.days-b.days).slice(0,limit);
+}
+
+/**
  * The one sentence at the top of the glass. Returns {tone,label,title,detail}
  * where tone is 'now' | 'soon' | 'next' | 'calm' | 'night'.
  */
@@ -176,22 +206,28 @@ export function headlineFor(state, now=Date.now(), sleep=null, stream=streamFor(
   const phase=sleep?.phase??'day';
   const current=stream.rows.find(r=>r.kind==='event'&&r.now);
   const next=stream.rows.find(r=>r.kind==='event'&&!r.now);
+  const alarm=sleep?alarmFor(state,now,sleep,zone):null;
+  const leave=fresh(state?.modules?.leaveby,'leaveby',now)?state.modules.leaveby.data:null;
+  if(next&&leave&&leave.eventTitle===next.title&&leave.leaveByMs-now<=60*MINUTE&&leave.driveMin<=180){
+    const left=leave.leaveByMs-now;
+    return {tone:'soon',eventId:next.id,label:left<=MINUTE?'Leave now':`Leave in ${durationLabel(left)}`,
+      title:next.title,detail:[t(next.at),`${leave.driveMin} min drive`,next.location].filter(Boolean).join(' · ')};
+  }
   if(next&&next.at-now<=15*MINUTE)
     return {tone:'soon',eventId:next.id,label:next.at-now<=MINUTE?'Starting':`In ${Math.max(1,Math.ceil((next.at-now)/MINUTE))} min`,
       title:next.title,detail:[t(next.at),next.location].filter(Boolean).join(' · ')};
   if(current)
     return {tone:'now',eventId:current.id,label:'Now',title:current.title,
-      detail:`until ${t(current.end)} · ${durationLabel(current.end-now)} left${next?` · then ${t(next.at)} ${next.title}`:''}`};
+      detail:`until ${t(current.end)} · ${durationLabel(current.end-now)} left`};
   if(phase==='bedtime'||phase==='night')
     return {tone:'night',label:phase==='night'?'Night':'Past bedtime',
-      title:`Sleep now: ${durationLabel(sleep.wakeAt-now)}`,
-      detail:[`${sleep.wakeBasis==='alarm'?'alarm':'up'} ${t(sleep.wakeAt)}`,
+      title:`Sleep now: ${durationLabel((alarm?.at??sleep.wakeAt)-now)}`,
+      detail:[alarm?.at?`alarm ${t(alarm.at)}`:alarm?'no alarm set':`${sleep.wakeBasis==='alarm'?'alarm':'up'} ${t(sleep.wakeAt)}`,
         sleep.firstMeeting?`${t(sleep.firstMeeting.at)} ${sleep.firstMeeting.title}`:null].filter(Boolean).join(' · ')};
   if(phase==='winddown'){
-    const {next:cutoff}=cutoffsFor(sleep.bedAt,now);
-    return {tone:'calm',label:'Wind down',title:`Bed at ${t(sleep.bedAt)} · in ${durationLabel(sleep.bedAt-now)}`,
-      detail:[cutoff&&cutoff.at>now?`${cutoff.label.toLowerCase()} at ${t(cutoff.at)}`:null,
-        sleep.firstMeeting?`first up ${t(sleep.firstMeeting.at)} ${sleep.firstMeeting.title}`:'nothing early tomorrow'].filter(Boolean).join(' · ')};
+    // The list below has the rest of the evening; only a missing alarm has to be said here.
+    return {tone:alarm&&!alarm.at?'soon':'calm',label:'Wind down',title:`Bed in ${durationLabel(sleep.bedAt-now)}`,
+      detail:alarm&&!alarm.at?'No alarm set. Say “wake me up at 8”':sleep.firstMeeting?null:'nothing early tomorrow'};
   }
   if(phase==='morning'){
     // Last night's numbers open the stream below; the headline is the day.
@@ -202,9 +238,8 @@ export function headlineFor(state, now=Date.now(), sleep=null, stream=streamFor(
     return {tone:'next',eventId:next.id,label:'Next',title:next.title,
       detail:[t(next.at),`in ${durationLabel(next.at-now)}`,next.location].filter(Boolean).join(' · ')};
   if(!stream.calendarReady)return {tone:'calm',label:'Calendar',title:'Calendar is catching up',detail:'events return when it reconnects'};
-  const first=stream.tomorrow[0];
-  return {tone:'calm',label:'Clear',title:Number.isFinite(sleep?.bedAt)?`Free until bed at ${t(sleep.bedAt)}`:'Nothing else today',
-    detail:first?`tomorrow ${t(first.at)} ${first.title}`:'nothing on tomorrow yet'};
+  // Nothing to say: the list below already shows a free evening.
+  return {tone:'none'};
 }
 
 export function prioritiesFor(state,now=Date.now()) {
@@ -236,18 +271,45 @@ export function comfortFor(entry,now=Date.now(),zone='America/Los_Angeles') {
   if(!fresh(entry,'weather',now))return null;
   const d=entry.data??{},current=d.current?.temp;
   const hours=(d.hours??[]).filter(h=>instant(h.at)>=now&&dateKey(instant(h.at),zone)===dateKey(now,zone));
-  const precipitation=hours.find(h=>h.code>=51&&h.code<=99);
-  if(precipitation){
-    const kind=precipitation.code>=95?'Thunderstorms':(precipitation.code>=71&&precipitation.code<=77)||precipitation.code===85||precipitation.code===86?'Snow':'Rain';
-    return `${kind} ${instant(precipitation.at)-now<60*MINUTE?'soon':`around ${timeLabel(instant(precipitation.at),zone)}`}`;
+  const wet=code=>code>=51&&code<=99;
+  const kind=code=>code>=95?'Thunderstorms':(code>=71&&code<=77)||code===85||code===86?'Snow':'Rain';
+  // Once it is falling, the question is when it stops.
+  if(wet(d.current?.code)){
+    const dry=hours.find(h=>!wet(h.code));
+    return dry?`${kind(d.current.code)} until ${timeLabel(instant(dry.at),zone)}`:null;
   }
+  const precipitation=hours.find(h=>wet(h.code));
+  if(precipitation)
+    return `${kind(precipitation.code)} ${instant(precipitation.at)-now<60*MINUTE?'soon':`around ${timeLabel(instant(precipitation.at),zone)}`}`;
   const temperatures=hours.map(h=>h.temp).filter(Number.isFinite);
   if(!Number.isFinite(current)||!temperatures.length)return null;
   const high=Math.max(...temperatures),low=Math.min(...temperatures);
   if(high-current>=5)return `Warming to ${Math.round(high)}° later`;
   if(current-low>=5)return `Cooling to ${Math.round(low)}° later`;
-  if(low<=10&&current<=12)return 'A cool stretch ahead';
   return null;
+}
+
+/**
+ * The weather worth a glance right now, two lines at most. `more` is for someone
+ * who stays. From wind-down on, outside means tomorrow.
+ */
+export function skyFor(state,now,zone,phase) {
+  const m=state?.modules??{},d=fresh(m.weather,'weather',now)?m.weather.data:null;
+  if(!d?.current)return null;
+  const hour=v=>timeLabel(v,zone).replace(':00','');
+  if(phase==='winddown'){
+    // Past midnight "tomorrow" is the day after the one he wakes up to.
+    if(!d.tomorrow||Number(new Date(now).toLocaleString('en-US',{timeZone:zone,hour:'numeric',hourCycle:'h23'}))<12)return null;
+    return {code:d.tomorrow.code,temp:d.tomorrow.hi,lines:[{tone:'plain',text:'high tomorrow'}],more:d.tomorrow.text??null};
+  }
+  const range=Number.isFinite(d.today?.hi)?`H ${Math.round(d.today.hi)}° L ${Math.round(d.today.lo)}°`:null;
+  const call=comfortFor(m.weather,now,zone)?.replace(':00',''),uv=uvDayFor(m.astro,now,zone);
+  const sun=uv?.state==='now'?`UV ${Math.round(uv.peak)} until ${hour(uv.to)}`:uv?.state==='ahead'&&uv.from-now<=3*60*MINUTE?`UV 3+ from ${hour(uv.from)}`:null;
+  const lines=[call&&{tone:'call',text:call},sun&&{tone:'uv',text:sun}].filter(Boolean);
+  // The day's range is for getting dressed.
+  const dress=phase==='morning'&&!lines.length&&range;
+  if(dress)lines.push({tone:'plain',text:range});
+  return {code:d.current.code,temp:d.current.temp,lines,more:dress?d.current.text:range};
 }
 
 // Keep both boards visible when their priorities are close; a clearly more

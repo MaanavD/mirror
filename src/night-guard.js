@@ -11,8 +11,12 @@ import { sleepSchedule, publicSchedule, SLEEP_DEFAULTS } from '../public/sleep-m
 
   - It only arms once the panel is already off, so being at the mirror past
     the lock time never blanks it mid-use; walking away does.
+  - The lock opens at the wind-down, not the grace time, whenever an Eight
+    Sleep alarm is armed: the rule is "an armed alarm means the glass stays
+    dark", so an 11 PM walk-by cannot light the room on a night he has already
+    set an alarm for.
   - Nothing ambient ends it early: waking at 3 AM, lights, getting out of bed
-    all leave the glass dark until the wake time. Only a manual "on" releases
+    all leave the glass dark until the alarm time. Only a manual "on" releases
     it, for the rest of that night.
   - The hold carries its own expiry (the wake time), so a server restart or
     crash can never leave the mirror dark into the day.
@@ -43,6 +47,7 @@ export class NightGuard {
     return {
       ...SLEEP_DEFAULTS,
       ...(s.bedtime ? { bedtime: s.bedtime } : {}),
+      ...(s.plan?.length ? { plan: s.plan } : {}),
       ...(Number.isFinite(s.lockGraceMinutes) ? { lockGraceMinutes: s.lockGraceMinutes } : {}),
       ...(Number.isFinite(s.sleepHours) ? { sleepHours: s.sleepHours } : {}),
     };
@@ -64,7 +69,7 @@ export class NightGuard {
 
   /** A person pressed "on": respect it until the next night. */
   noteManual(mode, now = Date.now()) {
-    if (mode === 'on' && this.schedule(now).phase === 'night') {
+    if (mode === 'on' && this.schedule(now).locked) {
       this.#manual = true;
       this.#holding = false;
       this.#log.info('night released (manual on)');

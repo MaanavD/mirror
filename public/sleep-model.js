@@ -10,6 +10,14 @@
 import { fresh, instant, dateKey, timeLabel, MINUTE } from './attention.js';
 import { localInstant, firstMeetingTomorrow } from './day-model.js';
 
+/** "2027-01-04:23:30" → bed 23:30 from the evening of Jan 4. Comma-separated. */
+export function parseSleepPlan(raw) {
+  return String(raw ?? '').split(',').flatMap((part) => {
+    const m = /^\s*(\d{4}-\d{2}-\d{2}):(\d{1,2}):(\d{2})\s*$/.exec(part);
+    return m && +m[2] < 24 && +m[3] < 60 ? [{ from: m[1], bedtime: { hour: +m[2], minute: +m[3] } }] : [];
+  }).sort((a, b) => a.from.localeCompare(b.from));
+}
+
 export const SLEEP_DEFAULTS = Object.freeze({
   bedtime: { hour: 0, minute: 30 },  // DISPLAY_OFF_TIME: the latest planned bed time
   sleepHours: 8,
@@ -49,7 +57,8 @@ function alarmAfter(wellness, bedAt, now) {
 /** One night, anchored on the civil date its evening belongs to. */
 export function nightFor(day, { zone, calendar, wellness, now, options = SLEEP_DEFAULTS }) {
   const o = { ...SLEEP_DEFAULTS, ...options };
-  const latest = defaultBedAt(day, zone, o.bedtime);
+  const step = (o.plan ?? []).findLast((s) => s.from <= day);
+  const latest = defaultBedAt(day, zone, step?.bedtime ?? o.bedtime);
   // firstMeetingTomorrow reads "tomorrow" off the clock it is given; noon on
   // `day` makes that the morning this night ends in.
   const noon = localInstant(day, 12, zone);
@@ -60,11 +69,22 @@ export function nightFor(day, { zone, calendar, wellness, now, options = SLEEP_D
   const bedAt = Number.isFinite(byMeeting) && byMeeting < latest ? byMeeting : latest;
   const alarmAt = alarmAfter(wellness, bedAt, now);
   const wakeAt = alarmAt ?? bedAt + o.sleepHours * HOUR;
+  const winddownAt = bedAt - o.winddownMinutes * MINUTE;
+  const lockAt = bedAt + o.lockGraceMinutes * MINUTE;
+  // An armed alarm owns the dark window. With one set, the glass stops waking
+  // for a walk-by at the wind-down rather than waiting out the grace period,
+  // and it stays dark until the alarm time. The phase (and so the layout on the
+  // glass) still turns over at lockAt: this is the panel's rule, not the
+  // evening's.
+  const armed = Number.isFinite(alarmAt);
+  const darkFrom = armed ? winddownAt : lockAt;
   return {
     night: day,
-    winddownAt: bedAt - o.winddownMinutes * MINUTE,
+    winddownAt,
     bedAt,
-    lockAt: bedAt + o.lockGraceMinutes * MINUTE,
+    lockAt,
+    darkFrom,
+    armed,
     wakeAt,
     morningUntil: wakeAt + o.morningMinutes * MINUTE,
     bedBasis: Number.isFinite(byMeeting) && byMeeting < latest ? 'first meeting' : 'default',
@@ -94,11 +114,12 @@ export function sleepSchedule({ now = Date.now(), zone = 'America/Los_Angeles', 
   const last = nightFor(previousDay(today), context);
   const n = now < last.morningUntil ? last : nightFor(today, context);
   const phase = phaseAt(n, now);
-  const releasedBy = phase === 'night' ? released : null;
+  const inDark = now >= n.darkFrom && now < n.wakeAt;
+  const releasedBy = inDark ? released : null;
   return {
     ...n,
     phase,
-    locked: phase === 'night' && !releasedBy,
+    locked: inDark && !releasedBy,
     released: releasedBy,
     // "Sleep now and you get…" — the honest bedtime number.
     sleepIfNowMinutes: ['winddown', 'bedtime', 'night'].includes(phase)
@@ -120,6 +141,7 @@ export function publicSchedule(s, zone) {
     morningUntil: iso(s.morningUntil),
     bedBasis: s.bedBasis,
     wakeBasis: s.wakeBasis,
+    armed: s.armed === true,
     firstMeeting: s.firstMeeting ? { title: s.firstMeeting.title, at: iso(s.firstMeeting.at) } : null,
     locked: s.locked,
     released: s.released,

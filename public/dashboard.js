@@ -1,5 +1,5 @@
-import { fresh, timeLabel, instant, horizonFor, uvDayFor, MINUTE } from './attention.js';
-import { lightingFor, streamFor, headlineFor, focusTasks, comfortFor, durationLabel, lastNightFor } from './day-model.js';
+import { fresh, timeLabel, MINUTE } from './attention.js';
+import { aheadFor, alarmFor, lightingFor, streamFor, headlineFor, focusTasks, skyFor, durationLabel, lastNightFor } from './day-model.js';
 import { sleepSchedule, scheduleFromState, phaseAt } from './sleep-model.js';
 
 /*
@@ -59,7 +59,6 @@ function weatherGlyph(code) {
     : code >= 71 && code <= 77 ? '❄' : code >= 95 ? 'ϟ' : '☂';
 }
 const deg = (v) => (Number.isFinite(v) ? `${Math.round(v)}°` : '—');
-const wet = (code) => code >= 51 && code <= 99;
 
 // ── context ────────────────────────────────────────────────────────────────
 function scheduleNow(now, zone) {
@@ -70,7 +69,7 @@ function scheduleNow(now, zone) {
 }
 const lingering = () => presentSince != null && Date.now() - presentSince >= LINGER_MS;
 
-// ── top band ───────────────────────────────────────────────────────────────
+// ── time, weather, headline ───────────────────────────────────────────────────────────────
 function renderClock(now, zone) {
   const text = timeLabel(now, zone);
   if (text === lastClock) return;
@@ -83,35 +82,18 @@ function renderClock(now, zone) {
     .format(new Date(now));
 }
 
-function uvLine(uv, zone) {
-  if (!uv) return null;
-  const peak = `peak ${Math.round(uv.peak)}`;
-  if (uv.state === 'low') return el('p', 'uv low', `UV low today · ${peak}`);
-  const span = `${t(uv.from, zone).replace(':00', '')}–${t(uv.to, zone).replace(':00', '')}`;
-  return el('p', `uv ${uv.state}`, uv.state === 'past' ? `UV done · ${peak}` : `UV 3+ ${span} · ${peak}`);
-}
-
-function renderNowWeather(m, now, zone) {
-  const d = fresh(m.weather, 'weather', now) ? m.weather.data : null;
-  const call = comfortFor(m.weather, now, zone);
-  const uv = uvDayFor(m.astro, now, zone);
-  replace('now-weather', [d?.current, d?.today, call, uv], () => {
-    if (!d?.current) return [];
-    const temp = el('div', 'temp');
-    temp.append(el('span', 'glyph', weatherGlyph(d.current.code)), el('span', 'deg', deg(d.current.temp)));
-    const range = Number.isFinite(d.today?.hi) ? `H ${deg(d.today.hi)} · L ${deg(d.today.lo)}` : null;
-    return [temp, el('p', 'cond', [d.current.text, range].filter(Boolean).join(' · ')),
-      call ? el('p', 'call', call) : null, uvLine(uv, zone)];
-  });
+function renderNowWeather(now, zone, phase) {
+  const sky = skyFor(state, now, zone, phase);
+  replace('deg', [sky?.code, sky?.temp], () => sky ? [el('span', 'glyph', weatherGlyph(sky.code)), el('span', '', deg(sky.temp))] : []);
+  replace('now-weather', sky, () => sky ? [...sky.lines.map((l) => el('p', l.tone, l.text)), sky.more ? el('p', 'more', sky.more) : null] : []);
 }
 
 function renderHeadline(h, current, now) {
   const node = $('headline');
   node.className = `headline ${h.tone}`;
   replace('headline', [h, current ? minuteOf(now) : null], () => {
-    const label = el('p', 'label');
-    label.append(el('span', 'kw', h.label), el('span', 'ctx', h.detail ?? ''));
-    const out = [label, el('p', 'title', h.title)];
+    if (h.tone === 'none') return [];
+    const out = [el('p', 'kw', h.label), el('p', 'title', h.title), h.detail ? el('p', 'ctx', h.detail) : null];
     if (current && h.tone === 'now') {
       const bar = el('div', 'bar'), fill = el('span');
       fill.style.width = `${Math.min(100, Math.max(0, ((now - current.at) / (current.end - current.at)) * 100))}%`;
@@ -122,8 +104,8 @@ function renderHeadline(h, current, now) {
   });
 }
 
-// ── left rail: rest of today ───────────────────────────────────────────────
-function streamRow(r, now, zone, sleep) {
+// ── rest of today ───────────────────────────────────────────────
+function streamRow(r, now, zone, sleep, alarm) {
   const li = el('li', r.kind);
   const meta = (text) => li.append(el('p', 'meta', text));
   const title = (text) => li.append(el('p', 'title', text));
@@ -141,9 +123,11 @@ function streamRow(r, now, zone, sleep) {
     title(r.title);
     if (r.sub) li.append(el('p', 'sub', r.sub));
   } else if (r.kind === 'bed') {
-    meta(`${t(r.at, zone)} · ${relative(r.at, now)}`);
-    title(`Bed → up ${t(sleep.wakeAt, zone)}`);
-    if (r.basis === 'first meeting' && r.firstMeeting) li.append(el('p', 'sub', `for ${t(r.firstMeeting.at, zone)} ${r.firstMeeting.title}`));
+    // At wind-down the headline is already counting down to it.
+    meta(sleep.phase === 'winddown' ? t(r.at, zone) : `${t(r.at, zone)} · ${relative(r.at, now)}`);
+    title(alarm?.at ? `Bed → alarm ${t(alarm.at, zone)}` : `Bed → up ${t(sleep.wakeAt, zone)}`);
+    if (alarm?.at && alarm.how) li.append(el('p', 'sub', alarm.how));
+    else if (r.basis === 'first meeting' && r.firstMeeting) li.append(el('p', 'sub', `for ${t(r.firstMeeting.at, zone)} ${r.firstMeeting.title}`));
   } else if (r.kind === 'tomorrow') {
     meta(t(r.at, zone));
     title(r.title);
@@ -158,10 +142,10 @@ function renderStream(stream, headline, now, sleep) {
   // Whatever the headline names is not repeated in the rail.
   const rows = stream.rows.filter((r) => r.id == null || r.id !== headline.eventId);
   const glance = winddown ? 6 : 4;
-  const night = sleep.phase === 'morning' ? lastNightFor(state, now) : null;
-  replace('stream', [rows, stream.tomorrow, minuteOf(now), sleep.wakeAt, sleep.phase, night], () => {
+  const night = sleep.phase === 'morning' ? lastNightFor(state, now) : null, alarm = alarmFor(state, now, sleep, zone);
+  replace('stream', [rows, stream.tomorrow, minuteOf(now), sleep.wakeAt, sleep.phase, night, alarm], () => {
     const out = rows.map((r, i) => {
-      const li = streamRow(r, now, zone, sleep);
+      const li = streamRow(r, now, zone, sleep, alarm);
       if (i >= glance && r.kind !== 'bed') li.classList.add('extra');
       return li;
     });
@@ -200,23 +184,21 @@ function renderFocus(now) {
   }));
 }
 
-function renderAhead(m, now, zone) {
-  const horizon = horizonFor(m.countdown, now, zone);
+function renderAhead(m, now, zone, stream) {
+  // Tomorrow's own list has already named these.
+  const items = aheadFor(state, now, zone, { skip: [...stream.rows, ...stream.tomorrow].map((r) => r.title) });
   const progress = fresh(m.progress, 'progress', now) ? m.progress.data : null;
-  const items = (horizon?.items ?? []).slice(0, 2);
-  const week = progress?.trackingSince && Number.isFinite(progress.weekCount) ? progress.weekCount : null;
-  $('ahead-block').hidden = !items.length && week == null;
+  const week = progress?.trackingSince ? progress.weekCount : 0;
+  $('ahead-block').hidden = !items.length && !week;
   replace('ahead', [items, week], () => {
     const out = items.map((i) => {
       const row = el('div', 'count');
-      const name = (label) => String(label).toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\bSf\b/g, 'SF');
-      const kind = i.kind === 'flight' ? ['Trip', ...(i.via?.length ? [`via ${i.via.map(name).join(', ')}`] : [])].join(' · ') : 'Milestone';
       const days = el('div', 'days', i.days === 0 ? 'today' : i.days);
       if (i.days) days.append(el('small', '', i.days === 1 ? 'day' : 'days'));
-      row.append(el('p', 'kind', kind), el('p', 'what', name(i.label)), days);
+      row.append(el('p', 'kind', i.kind), el('p', 'what', i.title), days);
       return row;
     });
-    if (week != null) {
+    if (week) {
       const p = el('p', 'week');
       p.append(el('strong', '', week), document.createTextNode(` ${week === 1 ? 'task' : 'tasks'} done this week`));
       out.push(p);
@@ -226,12 +208,12 @@ function renderAhead(m, now, zone) {
 }
 
 function renderHome(m, now) {
-  const lights = lightingFor(m.nanoleaf, now);
+  const lights = lightingFor(m.lights, now);
   replace('home', lights, () => {
     const row = el('div', 'lights');
     for (const l of lights) {
       const n = el('span', `light ${l.status}`);
-      n.append(el('i'), document.createTextNode(`${l.name} ${l.status === 'unknown' ? '?' : l.status}`));
+      n.append(el('i'), document.createTextNode(l.status === 'unknown' ? `${l.name} ?` : l.name));
       if (l.percent != null) n.append(el('span', 'pct', `${l.percent}%`));
       row.append(n);
     }
@@ -239,49 +221,31 @@ function renderHome(m, now) {
   });
 }
 
-// ── bottom band ────────────────────────────────────────────────────────────
-// Personal and work agents run on the same host in different Hermes profiles.
-// Each profile owns a sprite hue and a label colour, so the difference between
-// them reads across the room without a word on the glass.
-const AGENT_PROFILES = {
-  default: { key: 'personal', hue: 0 },
-  // 90deg lands the teal sprite sheet on the same violet as --work.
-  work: { key: 'work', hue: 90 },
-};
-const AGENT_FALLBACK_HUES = [45, 150, 285];
-// Five rows, the count and a remaining marker are what the band holds at 1080
-// px without crowding the glass; the marker keeps a busier day honest.
-const AGENT_LIMIT = 5;
+// ── footer ────────────────────────────────────────────────────────────
+// Every open T3 Code thread is counted; the ones running or asking get a sprite.
+// Three fit across the glass with a readable name.
+const THREAD_LIMIT = 3;
 
-function agentProfile(a) {
-  return AGENT_PROFILES[String(a?.profile ?? '').toLowerCase()] ?? { key: 'other', hue: null };
-}
-
-function renderAgents(m, now) {
-  const data = fresh(m.agents, 'agents', now) ? m.agents.data : null;
-  const items = (data?.items ?? []).filter((a) => a.status === 'waiting' || (a.live === true
-    && (example || (Number.isFinite(a.lastActivityAt) && now / 1000 - a.lastActivityAt <= 180))
-    && ['running', 'working', 'thinking', 'tool'].includes(a.status)));
-  const shown = items.slice(0, AGENT_LIMIT);
-  const hidden = items.length - shown.length;
-  $('agents').hidden = !shown.length;
-  replace('agents', shown.map((a) => [a.id, a.status, a.task, a.profile]).concat([['more', hidden]]), () => {
-    // The count is every live agent, including any past the row cutoff.
-    const live = items.filter((a) => a.live).length;
-    const out = [el('p', 'status', live ? `${live} working` : 'Waiting on you')];
-    for (const a of shown) {
-      const profile = agentProfile(a);
-      const row = el('div', `agent ${profile.key}${a.live ? '' : ' waiting'}`);
-      const sprite = el('span', 'agent-sprite');
-      const hue = profile.hue ?? AGENT_FALLBACK_HUES[String(a.id).split('')
-        .reduce((n, c) => (n * 31 + c.charCodeAt(0)) % AGENT_FALLBACK_HUES.length, 0)];
-      sprite.style.setProperty('--agent-hue', `${hue}deg`);
-      const copy = el('div', 'agent-copy');
-      copy.append(el('p', 'name', a.name ?? 'Agent'), el('p', 'task', a.task ?? 'Working'));
-      row.append(sprite, copy);
+function renderThreads(m, now, zone) {
+  const data = fresh(m.threads, 'threads', now) ? m.threads.data : null;
+  const threads = data?.threads ?? [];
+  $('threads').hidden = !data?.open;
+  if (!data?.open) return;
+  replace('threads', [data.open, threads], () => {
+    const count = (state) => threads.filter((x) => x.state === state).length;
+    const running = count('running'), waiting = count('waiting');
+    const status = el('p', 'status');
+    status.append(el('span', '', `${data.open} ${data.open === 1 ? 'thread' : 'threads'} open`));
+    if (running) status.append(el('span', 'running', `${running} running`));
+    if (waiting) status.append(el('span', 'waiting', `${waiting} ${waiting === 1 ? 'needs' : 'need'} you`));
+    const out = [status];
+    for (const x of threads.slice(0, THREAD_LIMIT)) {
+      const row = el('div', `thread ${x.state}${x.work ? ' work' : ''}`), copy = el('div', 'thread-copy');
+      copy.append(el('p', 'name', x.title), el('p', 'since', `since ${t(Date.parse(x.since), zone)}`));
+      row.append(el('span', 'thread-sprite'), copy);
       out.push(row);
     }
-    if (hidden > 0) out.push(el('p', 'agent-more', `+${hidden}`));
+    if (threads.length > THREAD_LIMIT) out.push(el('p', 'thread-more', `+${threads.length - THREAD_LIMIT}`));
     return out;
   });
 }
@@ -314,6 +278,16 @@ function renderHermy(m, now) {
   $('quote-author').textContent = !speaking && quote?.author ? `— ${quote.author}` : '';
 }
 
+/** A full day while lingering can outgrow the column: drop the least urgent rows whole. */
+function fitColumn() {
+  const column = $('column'), room = parseFloat(getComputedStyle(column).maxHeight), last = (selector) => [...column.querySelectorAll(selector)].reverse();
+  for (const n of column.querySelectorAll('.cut')) n.classList.remove('cut');
+  for (const n of [...last('.week'), ...last('.count:not(:first-child)'), ...last('.item:not(:first-child)'), ...last('.stream .gap, .stream .extra')]) {
+    if (column.scrollHeight <= room) return;
+    n.classList.add('cut');
+  }
+}
+
 // ── frame ──────────────────────────────────────────────────────────────────
 function render() {
   const now = example && state?.exampleNow ? state.exampleNow : Date.now();
@@ -329,15 +303,16 @@ function render() {
   const stream = streamFor(state, now, sleep, { allCutoffs: sleep.phase === 'winddown' });
   const headline = headlineFor(state, now, sleep, stream);
   renderClock(now, zone);
-  renderNowWeather(m, now, zone);
+  renderNowWeather(now, zone, sleep.phase);
   renderHeadline(headline, stream.rows.find((r) => r.kind === 'event' && r.now), now);
   renderStream(stream, headline, now, sleep);
   renderFocus(now);
-  renderAhead(m, now, zone);
+  renderAhead(m, now, zone, stream);
   renderHome(m, now);
-  renderAgents(m, now);
+  renderThreads(m, now, zone);
   renderMusic(m, now);
   renderHermy(m, now);
+  fitColumn();
   $('stale-dot').hidden = !Object.entries(m).some(([name, entry]) =>
     ['calendar', 'weather'].includes(name) && entry?.data && !fresh(entry, name, now));
 }
@@ -359,6 +334,8 @@ function fit() {
 }
 addEventListener('resize', fit);
 fit();
+// The fallback font is wider and may have pushed rows out.
+document.fonts.ready.then(fitColumn);
 
 if (example) {
   const bar = $('example-bar');
@@ -396,7 +373,7 @@ if (example) {
       presentSince = present ? presentSince ?? Date.now() : null;
     } catch {}
   });
-  // Within the agent feed's 30-second freshness window, even without SSE.
+  // Within the one-minute freshness window of threads and lights, even without SSE.
   setInterval(poll, 15_000);
 }
 setInterval(render, 5_000);
