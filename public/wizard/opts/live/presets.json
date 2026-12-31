@@ -4,12 +4,12 @@
     { "words": ["gym", "workout", "lift", "lifting"], "place": "arena", "draw": "dumbbell" },
     { "words": ["boulder", "bouldering", "climb", "climbing", "yoga", "swim"], "place": "arena" },
     { "words": ["run", "ran", "running", "jog", "hike"], "unless": ["dry run", "test run", "run through", "run-through", "run of show"], "place": "trail" },
-    { "words": ["dinner", "lunch", "brunch", "breakfast", "drinks", "pub"], "place": "tavern" },
-    { "words": ["flight", "train", "airport", "layover"], "unless": ["train model", "train the"], "place": "gate" },
-    { "words": ["errand", "errands", "groceries", "shopping"], "place": "market" },
-    { "calendar": "^[^@]+@(?!group\\.calendar)", "place": "office", "label": "The Office" }
+    { "words": ["dinner", "lunch", "brunch", "breakfast", "drinks", "pub"], "place": "tavern", "label": "Great Hall" },
+    { "words": ["flight", "train", "airport", "layover"], "unless": ["train model", "train the"], "place": "gate", "label": "Portkeys" },
+    { "words": ["errand", "errands", "groceries", "shopping"], "place": "market", "label": "Diagon Alley" },
+    { "calendar": "^[^@]+@(?!group\\.calendar)", "place": "office", "label": "Ministry" }
   ],
   "otherwise": { "place": "room" },
-  "workshop": "The Workshop",
-  "bed": "Bed"
+  "workshop": "The Wand Shop",
+  "bed": "Dorm"
 }

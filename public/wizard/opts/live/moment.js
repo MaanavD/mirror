@@ -34,11 +34,14 @@ export function moment(state, now, presets) {
   // headline: the title large, its circumstance beneath
   const row = stream.rows.find((r) => r.id === head.eventId && r.kind === 'event'), place = row?.location ? row.location.split(/[,\n]/)[0].trim() : null;
   let h1 = '', h2 = '';
-  if (dark) { h1 = 'Sleep now'; h2 = `${span((alarm?.at ?? sleep.wakeAt) - now)}, ${alarm?.at ? `alarm at ${clock(alarm.at)}` : alarm ? 'no alarm set' : `up at ${clock(sleep.wakeAt)}`}`; }
+  if (dark) { h1 = 'Nox. Sleep now.'; h2 = `${span((alarm?.at ?? sleep.wakeAt) - now)}, ${alarm?.at ? `alarm at ${clock(alarm.at)}` : alarm ? 'no alarm set' : `up at ${clock(sleep.wakeAt)}`}`; }
   else if (head.tone === 'none') { h1 = ''; }
   else if (row) { h1 = row.title; const leave = /^Leave/.test(head.label) ? m.leaveby.data.leaveByMs - now : null;
-    h2 = leave != null ? (leave <= MINUTE ? 'leave now' : `leave in ${span(leave)}`) : row.now ? `until ${hour(row.end)}` : row.at - now <= MINUTE ? 'starting' : `in ${span(row.at - now)}`; if (morning && !row.now && leave == null) h2 = 'first up, ' + h2; }
-  else if (winddown) { h1 = 'Bed'; h2 = `in ${span(sleep.bedAt - now)}`; if (alarm && !alarm.at) h2 += ', no alarm set'; else if (!sleep.firstMeeting) h2 += ', nothing early'; }
+    h2 = leave != null ? (leave <= MINUTE ? 'leave now' : `leave in ${span(leave)}`) : row.now ? `until ${hour(row.end)}` : row.at - now <= MINUTE ? 'starting' : `in ${span(row.at - now)}`; if (morning && !row.now && leave == null) h2 = 'first bell ' + h2; }
+  else if (winddown) { h1 = 'Dormitory curfew'; h2 = `in ${span(sleep.bedAt - now)}`; if (alarm && !alarm.at) h2 += ', no alarm set'; else if (!sleep.firstMeeting) h2 += ', nothing early'; }
+  else if (morning && stream.calendarReady && !stream.allDay.length && head.title === 'Nothing on the calendar') {
+    h1 = 'A blank scroll'; h2 = 'nothing more scheduled';
+  }
   else { h1 = head.title; h2 = head.detail ?? ''; }
   const remind = remindFor(state, now); if (remind) { h1 = remind; h2 = `time to take it, up at ${clock(alarm?.at ?? sleep.wakeAt)}`; }
 
@@ -74,10 +77,10 @@ export function moment(state, now, presets) {
   const linger = []; if (!dark) {
     const foot = more ? [more] : [];
     const first = allEvents(fresh(m.calendar, 'calendar', now) ? m.calendar.data : {}).find((e) => !e.allDay && e.busy !== false && instant(e.start) >= dusk && instant(e.start) < dusk + 24 * HOUR);
-    if (first) linger.push({ rank: 1, head: 'Tomorrow', draw: 'scroll', time: clock(instant(first.start)), text: first.title });
-    if (!winddown) focusTasks(state, now, 4).forEach((x, i) => linger.push({ rank: i ? 6 + i : 2, head: i ? null : 'Worth your time', draw: 'quill', text: x.title, tail: /^(Personal task|Command Board|Older reminder)$/.test(x.reason) ? '' : x.reason.replace('Ready for your review', 'to review').replace('Recent overdue task', 'overdue').toLowerCase() }));
-    aheadFor(state, now, zone, { skip: [...stream.rows, ...stream.tomorrow].map((r) => r.title) }).forEach((x, i) => linger.push({ rank: i ? 10 + i : 3, head: i ? null : 'Coming up', draw: 'star', text: x.title, tail: `in ${x.days === 1 ? 'a day' : say(x.days) + ' days'}` }));
-    threads.names.slice(0, 3).forEach((x, i) => linger.push({ rank: i ? 13 + i : 1.5, head: i ? null : presets.workshop, draw: 'wand', text: x.title, tail: x.state === 'waiting' ? 'needs you' : 'at work' }));
+    if (first) linger.push({ rank: 1, head: 'Tomorrow’s Scroll', draw: 'scroll', time: clock(instant(first.start)), text: first.title });
+    if (!winddown) focusTasks(state, now, 4).forEach((x, i) => linger.push({ rank: i ? 6 + i : 2, head: i ? null : 'Quest Log', draw: 'quill', text: x.title, tail: /^(Personal task|Command Board|Older reminder)$/.test(x.reason) ? '' : x.reason.replace('Ready for your review', 'to review').replace('Recent overdue task', 'overdue').toLowerCase() }));
+    aheadFor(state, now, zone, { skip: [...stream.rows, ...stream.tomorrow].map((r) => r.title) }).forEach((x, i) => linger.push({ rank: i ? 10 + i : 3, head: i ? null : 'In the Stars', draw: 'star', text: x.title, tail: `in ${x.days === 1 ? 'a day' : say(x.days) + ' days'}` }));
+    threads.names.slice(0, 3).forEach((x, i) => linger.push({ rank: i ? 13 + i : 1.5, head: i ? null : presets.workshop, draw: 'wand', text: x.title, tail: x.state === 'waiting' ? 'needs you' : 'casting' }));
     if (foot.length) linger.push({ rank: 5, foot: 1, text: foot.join(', ') });
   }
   // the bedroom lamps: null when there is no fresh word of them, and a lamp that does not answer is left out rather than called off

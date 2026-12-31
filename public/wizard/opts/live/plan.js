@@ -13,7 +13,8 @@ const LANES = [190, 270, 350], FIRST = 612, LAST = 1500;
 function group(events) {
   const out = [];
   for (const e of events) { const g = out[out.length - 1]; if (g && g.kind === e.kind && e.kind !== 'trail' && e.at - g.evs[g.evs.length - 1].end <= 15 * 6e4 && e.at >= g.evs[g.evs.length - 1].at && g.evs.length < 4) g.evs.push(e); else out.push({ kind: e.kind, evs: [e], label: null, rule: e.label, key: `${e.at} ${e.title}` }); }
-  for (const g of out) { g.label = g.rule; if (g.kind === 'arena' && g.evs.length > 1) g.kind = 'room'; }
+  // On busy days leave space for weather and reminders beside the rooms.
+  for (const g of out) { g.label = out.length <= 4 || g.kind === 'office' ? g.rule : null; if (g.kind === 'arena' && g.evs.length > 1) g.kind = 'room'; }
   return out;
 }
 // The size a place needs, at one of three densities.

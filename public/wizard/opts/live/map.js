@@ -25,7 +25,11 @@ export function* drawing(root, M) {
   const h1rows = (m) => m.h1 ? two(m.h1) : m.allDay.length ? [[62, 416, 'i d', 34, wrap(m.allDay.join(', '), 480, 34, 1)[0]]] : [];
   // Keep sleep in the header so a crowded corridor can't displace it.
   const weatherY = M.sleepLine ? 311 : 324, ruleY = M.sleepLine ? 373 : 356;
-  T.write(top, [[60, 274, 'sc', 30, M.date]], { when: .1 }); const wx = T.write(top, M.weather ? [[60, weatherY, 'i d', 34, wrap(M.weather, 490, 34, 1)[0]]] : [], { when: .35 });
+  T.write(top, [[60, 274, 'sc', 30, M.date]], { when: .1 });
+  // Leave the full line for long forecasts and any notes displaced from the corridor.
+  const orb = M.weather && wide(FONT.i(34), M.weather) <= 454
+    ? T.icon(top, strokes('orb', 55, weatherY - 31, .8), 2.2, { when: [.25, .35] }) : null;
+  const wx = T.write(top, M.weather ? [[orb ? 96 : 60, weatherY, 'i d', 34, wrap(M.weather, 490, 34, 1)[0]]] : [], { when: .35 });
   if (M.sleepLine) {
     T.icon(top, strokes('moon', 55, 318, .82), 2.2, { when: [.4, .35] });
     const title = 'Dream Ledger', x = 96 + wide(FONT.sc(24), title, 2) + 18;
@@ -37,7 +41,7 @@ export function* drawing(root, M) {
   const h1 = T.write(top, h1rows(M), { when: .8 }), h2 = T.write(top, sub(withAt(M)), { when: 1.15 });
   const dot = el('circle', { cx: 512, cy: 264, r: 3.5, fill: DIM }, top); // something above is not fresh
   let voice = '', music = null;
-  const song = (m) => voice ? wrap(voice, 940, 32, 3).map((l, i, a) => [60, 1850 - (a.length - 1 - i) * 38, 'i', 32, l]) : m.music ? [[88, 1850, 'i d', 30, wrap(m.music, 470, 30, 1)[0]]] : [];
+  const song = (m) => voice ? wrap(voice, 940, 32, 3).map((l, i, a) => [60, 1850 - (a.length - 1 - i) * 38, 'i', 32, l]) : m.music ? [[96, 1850, 'i d', 30, wrap(m.music, 460, 30, 1)[0]]] : [];
 
   // ---- the plan of the day
   yield; const P = yield* layout(M.dark ? [] : M.events, M.day, M.dawn), at = clockwork(P, M.bedAt), { L, R, mid } = P, seed = (s) => hash(M.day + s) % 997, bx = M.dark ? 190 : P.bedX; let n = 0; const S = () => ({ seed: seed('pen') + n++ });
@@ -95,7 +99,7 @@ export function* drawing(root, M) {
     o.c = c; const y = a + 88, m = [[56, 18, 0], [36, 12, 70], [66, 25, 130]]; for (let i = 0; i < Math.min(3, M.threads.running); i++) walkers.push({ way: way(arc(c, y, m[i][0], m[i][1], i % 2 ? 0 : PI, i % 2 ? -2 * PI : -PI)), sd: [.5, .7, .6][i], stride: [38, 34, 40][i], keep: i ? 2 : 3, ph: m[i][2] });
     if (M.threads.waiting) { const w = way(line(inn + o.s * 24, o.doorY - 6, inn - o.s * 20, o.doorY - 6)).at(26); still.push(step(w, 1, .62, 7), step(w, -1, .62, 7)); }
     T.write(G, [[c, a + 46, 'sc', 16, M.presets.workshop, 'middle', 2.5]]); o.line = T.write(G, crew(M)); shopAt = o.line.it; };
-  const crew = (m) => { const o = P.shop, w = [m.threads.running && `${say(m.threads.running)} at work`, m.threads.waiting && `${say(m.threads.waiting)} ${m.threads.waiting === 1 ? 'needs' : 'need'} you`].filter(Boolean); return w.map((x, i) => [o.c, o.y + (w.length > 1 ? 128 : 138) + i * 22, i || !m.threads.running ? 'i' : 'i d', 21, x, 'middle']); };
+  const crew = (m) => { const o = P.shop, w = [m.threads.running && `${say(m.threads.running)} casting`, m.threads.waiting && `${say(m.threads.waiting)} ${m.threads.waiting === 1 ? 'needs' : 'need'} you`].filter(Boolean); return w.map((x, i) => [o.c, o.y + (w.length > 1 ? 128 : 138) + i * 22, i || !m.threads.running ? 'i' : 'i d', 21, x, 'middle']); };
 
   // notes beside the corridor, at the hour they concern
   const rains = []; const rules = M.notes.filter((q) => q.kind === 'rule'), notes = M.notes.filter((q) => q.kind !== 'rule').map((q) => ({ ...q, y: q.kind === 'word' ? 600 : at(q.at) })), lost = [], later = [];
@@ -113,7 +117,7 @@ export function* drawing(root, M) {
   if (!M.dark && (M.bed.lines.length || M.bed.later)) block(bx + (552 - bx >= bx - 24 ? 116 : -bx + 20), BED - 40, 552 - bx >= bx - 24 ? 556 : bx - 116, BED + 50);
   if (!M.dark) { notes.filter((q) => q.kind !== 'rule').forEach(note); notes.filter((q) => q.kind === 'rule').forEach(note);
     yield; const things = [...P.places.map((o) => [o.doorY, () => (o.kind === 'trail' ? trail : o.kind === 'arena' ? court : room)(o)]), ...(shopOpen ? [[P.shop.doorY, () => shop(P.shop)]] : [])].sort((a, b) => a[0] - b[0]); for (const [, f] of things) { f(); yield; }
-    if (lost.length) { const t = [M.weather, ...lost].filter(Boolean).join(', '); wx.put([[60, weatherY, 'i d', wide(FONT.i(34), t) > 490 ? 27 : 34, wrap(t, 490, wide(FONT.i(34), t) > 490 ? 27 : 34, 1)[0]]]); }
+    if (lost.length) { if (orb) orb.node.style.display = 'none'; const t = [M.weather, ...lost].filter(Boolean).join(', '); wx.put([[60, weatherY, 'i d', wide(FONT.i(34), t) > 490 ? 27 : 34, wrap(t, 490, wide(FONT.i(34), t) > 490 ? 27 : 34, 1)[0]]]); }
   }
   // the bed chamber: down the stairs, round, the inner ring, the crescent, the words
   const by = BED, mx = bx - 7, B = layer(root, bx - 112, 1430, 224, 336); if (!M.dark) for (let y = 1446; y < 1548; y += 12) T.pen(B, line(L(y) + 7, y, R(y) - 7, y), 2.6, { ...S(), when: [T.at, .05] }), T.at += .05;
@@ -129,7 +133,7 @@ export function* drawing(root, M) {
     word = T.write(board, spell(lamps.some((l) => l.on)), { letters: 1 }); } yield;
   // the notes, then the song, then you walk in
   for (const q of notes.filter((q) => q.p).sort((a, b) => a.p.y - b.p.y)) { put(q); yield; }
-  const quaver = M.music ? T.icon(low, strokes('note', 54, 1825, .62), 1.9, { dim: 1, ...S() }) : null; music = T.write(low, []); T.rest(); const walkIn = T.at, PACE = .17, nameAt = M.dark ? walkIn : walkIn + PACE * 6; T.act(walkIn, M.dark ? .3 : PACE * 7 + .3, () => {}); // time for the steps and the banner
+  const quaver = M.music ? T.icon(low, strokes('wingedNote', 54, 1821, .8), 1.9, { dim: 1, ...S() }) : null; music = T.write(low, []); T.rest(); const walkIn = T.at, PACE = .17, nameAt = M.dark ? walkIn : walkIn + PACE * 6; T.act(walkIn, M.dark ? .3 : PACE * 7 + .3, () => {}); // time for the steps and the banner
 
   // ---- the second layer, for someone who stays
   if (M.bed.later && !M.dark) bedText(more, aside); const X2 = layer(root, 24, 560, 532, 1220), side = layer(root, 600, 1520, 440, 350);
