@@ -58,13 +58,12 @@ export function moment(state, now, presets) {
     else if (fresh(m.astro, 'astro', now) && riseAt > now && riseAt - now <= 2 * HOUR) notes.push({ kind: 'dusk', draw: 'sunrise', at: riseAt, text: `sunrise ${clock(riseAt)}` }); }
   const night = morning ? lastNightFor(state, now) : null;
   const metrics = [night?.asleep, Number.isFinite(night?.score) ? `score ${night.score}` : null].filter(Boolean);
-  const sleepLine = night?.pending ? `Eight Sleep · ${night.asleep ? night.asleep + ' so far' : 'syncing'}`
-    : metrics.length ? `Eight Sleep · ${metrics.join(' · ')}` : '';
+  const sleepLine = night?.pending ? (night.asleep ? `${night.asleep} so far` : 'quill still writing…') : metrics.join(' · ');
   // Evening rules: by day only the next one, and only once it is within two hours. From wind-down all of them.
   if (!dark && !morning) for (const r of stream.rows.filter((r) => r.kind === 'cutoff' && (winddown || r.at - now <= 2 * HOUR))) notes.push({ kind: 'rule', draw: { caffeine: 'goblet', skincare: 'potion', magnesium: 'mortar' }[r.id], at: Math.max(r.at, now), time: r.end ? null : clock(r.at), text: r.id === 'caffeine' && r.end ? `caffeine till ${clock(r.end)}` : r.id === 'skincare' ? r.title.replaceAll(' · ', ', ') : r.title.toLowerCase().replaceAll(' · ', ', ') + (r.end ? `, till ${clock(r.end)}` : ''), sub: r.sub?.replaceAll(' · ', ', ') ?? null, subNow: true });
 
   const bed = { time: bedAt && !dark ? clock(bedAt) : '', lines: [] }, nearBed = bedAt && bedAt - now <= 3 * HOUR && !dark;
-  const up = []; if (bedAt && !dark) { up.push(alarm?.at ? clock(alarm.at) : `up at ${clock(sleep.wakeAt)}`); if (alarm?.at && alarm.how) up.push(...alarm.how.split(' · ').map((s) => s.replace(/\s?[AP]M/g, ''))); else if (sleep.bedBasis === 'first meeting' && sleep.firstMeeting) up.push(`for ${clock(sleep.firstMeeting.at)} ${sleep.firstMeeting.title}`); }
+  const up = []; if (bedAt && !dark) { up.push(alarm?.at ? clock(alarm.at) : `up at ${clock(sleep.wakeAt)}`); if (alarm?.at && alarm.how) up.push(...alarm.how.replace('Eight Sleep', 'Charmed bed').split(' · ').map((s) => s.replace(/\s?[AP]M/g, ''))); else if (sleep.bedBasis === 'first meeting' && sleep.firstMeeting) up.push(`for ${clock(sleep.firstMeeting.at)} ${sleep.firstMeeting.title}`); }
   if (up.length) { bed[nearBed ? 'lines' : 'later'] = up; bed.bell = !!alarm?.at; } // the drawn bell says "alarm"
 
   const th = fresh(m.threads, 'threads', now) ? m.threads.data?.threads ?? [] : [], count = (s) => th.filter((x) => x.state === s).length;

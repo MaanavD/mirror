@@ -26,7 +26,13 @@ export function* drawing(root, M) {
   // Keep sleep in the header so a crowded corridor can't displace it.
   const weatherY = M.sleepLine ? 311 : 324, ruleY = M.sleepLine ? 373 : 356;
   T.write(top, [[60, 274, 'sc', 30, M.date]], { when: .1 }); const wx = T.write(top, M.weather ? [[60, weatherY, 'i d', 34, wrap(M.weather, 490, 34, 1)[0]]] : [], { when: .35 });
-  if (M.sleepLine) T.write(top, [[60, 349, 'i', 30, M.sleepLine]], { when: .5 });
+  if (M.sleepLine) {
+    T.icon(top, strokes('moon', 55, 318, .82), 2.2, { when: [.4, .35] });
+    const title = 'Dream Ledger', x = 96 + wide(FONT.sc(24), title, 2) + 18;
+    let size = 30;
+    while (size > 22 && x + wide(FONT.i(size), M.sleepLine) > 545) size--;
+    T.write(top, [[96, 349, 'sc', 24, title], [x, 349, 'i', size, M.sleepLine]], { when: .5 });
+  }
   const rule = T.trace(top, join(cubic([60, ruleY], [160, ruleY - 14], [240, ruleY + 14], [330, ruleY]), cubic([330, ruleY], [420, ruleY - 14], [470, ruleY - 10], [505, ruleY + 4])), { stroke: INK, 'stroke-width': 2.2 }, { when: [.5, .6] });
   const h1 = T.write(top, h1rows(M), { when: .8 }), h2 = T.write(top, sub(withAt(M)), { when: 1.15 });
   const dot = el('circle', { cx: 512, cy: 264, r: 3.5, fill: DIM }, top); // something above is not fresh
