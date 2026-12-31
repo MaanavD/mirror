@@ -1,3 +1,4 @@
+import { nativeEnabled, readRing } from './eight-sleep.js';
 import { haStates } from './lights.js';
 
 /*
@@ -31,8 +32,17 @@ export const alarmModule = {
   name: 'alarm',
   refreshMs: 30_000,
   staleAfterMs: 3 * MINUTE,
-  async fetch({ config, now }) {
-    return shapeAlarm(await haStates(config, Object.values(ALARM_IDS)), now.getTime());
+  async fetch({ config, now, log }) {
+    const states = await haStates(config, Object.values(ALARM_IDS));
+    if (nativeEnabled(config)) {
+      try {
+        const ring = await readRing(config, now);
+        states.unshift({ entity_id: ALARM_IDS.bed, state: ring ?? 'unknown' });
+      } catch {
+        log?.warn?.('Eight Sleep alarms unavailable, using Home Assistant');
+      }
+    }
+    return shapeAlarm(states, now.getTime());
   },
   mock({ now }) {
     return shapeAlarm([{ entity_id: ALARM_IDS.echo, state: 'unknown' }, { entity_id: ALARM_IDS.bed, state: 'unknown' }], now.getTime());

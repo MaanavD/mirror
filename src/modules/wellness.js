@@ -1,3 +1,4 @@
+import { nativeEnabled, readEightSleep, readRing } from './eight-sleep.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { execFile as execFileCallback } from 'node:child_process';
@@ -277,6 +278,11 @@ export function nextAlarm(payload, { now = new Date(), timezone = 'America/Los_A
 }
 
 export function nextAlarmDetails(payload, { now = new Date(), timezone = 'America/Los_Angeles' } = {}) {
+  if (payload && Object.hasOwn(payload, 'ringAt')) {
+    if (!payload.ringAt) return null;
+    const at = new Date(payload.ringAt);
+    return { at, date: localDateString(at, timezone), ...localTimeParts(at, timezone) };
+  }
   const current = localTimeParts(now, timezone);
   if (!current) return null;
   const currentMinutes = current.hour * 60 + current.minute;
@@ -561,7 +567,7 @@ export function shapeWellness({
     weather,
   });
   // Plain words on glass: "SLEEP 88" reads instantly, "READY 88" needed a
-  // manual (Maanav, Aug 24). Score is the Eight Sleep sleep-quality score.
+  // manual (Maanav, Aug 24). The native score is Eight Sleep’s sleep fitness score.
   const parts = [];
   if (normalized.hrv !== null) parts.push(`HRV ${normalized.hrv}`);
   if (normalized.score !== null) parts.push(`SLEEP ${normalized.score}`);
@@ -582,7 +588,13 @@ async function fetchLive({ config, now, getModule, log }) {
   const timezone = config?.timezone ?? 'America/Los_Angeles';
   const timeoutMs = config?.fetchTimeoutMs ?? 10_000;
   const envFile = config?.eightSleepEnvFile ?? EIGHT_SLEEP_ENV_FILE;
-  const [readinessResult, wakeResult, alarmsResult] = await Promise.allSettled([
+  const native = nativeEnabled(config);
+  const sleep = native && readEightSleep('sleep', config);
+  const [readinessResult, wakeResult, alarmsResult] = await Promise.allSettled(native ? [
+    sleep.then(data => data.readiness),
+    sleep.then(data => data.wake),
+    readRing(config, now).then(ringAt => ({ ringAt })),
+  ] : [
     runJson([EIGHT_SLEEP_CLIENT, 'readiness'], { timezone, timeoutMs, envFile }),
     runJson([EIGHT_SLEEP_CLIENT, 'wake'], { timezone, timeoutMs, envFile }),
     runJson(['-c', ALARM_CLIENT_SCRIPT], { timezone, timeoutMs, envFile }),
@@ -591,7 +603,7 @@ async function fetchLive({ config, now, getModule, log }) {
   const wake = wakeResult.status === 'fulfilled' ? wakeResult.value : null;
   const alarms = alarmsResult.status === 'fulfilled' ? alarmsResult.value : null;
   const successful = [readiness, wake, alarms].filter((payload) => payload && payload.ok !== false);
-  if (!successful.length) {
+  if (!successful.length || (native && !wake)) {
     const firstError = [readinessResult, wakeResult, alarmsResult]
       .find((result) => result.status === 'rejected')?.reason;
     throw new Error(`Eight Sleep unavailable: ${firstError?.message ?? 'all commands failed'}`);

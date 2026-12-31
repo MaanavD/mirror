@@ -105,6 +105,7 @@ export const config = {
     entities: ['light.hue_go_1', 'light.hue_iris_1', 'light.bedroom_lamp', 'light.bedroom_lantern'],
   },
 
+  eightSleepNative: flag('EIGHT_SLEEP_NATIVE'),
   wellness: {
     // The wellness profile is the single source of truth for the sleep target
     // (edited by hand; the mirror only reads it). Read per fetch so an edit
