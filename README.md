@@ -314,6 +314,21 @@ Set `BEDROOM_WALK_BY=1` to send fresh clear-to-occupied transitions from
 occupancy, daylight, sleep and manual overrides before turning on lights.
 Mock mode and display animation pings never trigger lighting.
 
+Hue sometimes reports a lamp as on and drops it again within seconds. After
+lighting the room the server therefore asks the bridge to `retry` every 10
+seconds, up to three times, until no lamp had to be sent again. The bridge
+(`~/homeassistant/surface-voice/bedroom_lights.py`) tells those drops from a
+person's switch-off, which still keeps the room dark for 30 minutes.
+
+### Magnesium reminder
+
+Ten hours before the alarm (Echo or Eight Sleep), or before the planned wake time
+without one, `src/reminder.js` lights the mirror for about 30 seconds and puts
+"Magnesium glycinate" at the top of the live map. It happens once a night, and
+only when Home Assistant says Maanav is home, out of bed and awake; until then it
+waits, and gives up at bed time. It lights through the dark hold of an armed
+alarm, but not through an "off" given by hand. The note stays on the map until bed.
+
 ### Presence → full-intensity motion
 
 The kiosk idles in `calm`: every ambient animation runs, at ~40% intensity on

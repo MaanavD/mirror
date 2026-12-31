@@ -78,6 +78,15 @@ export class NightGuard {
     return this.tick(now).catch(() => {});
   }
 
+  get holding() {
+    return this.#holding;
+  }
+
+  /** The reminder lit the panel over the hold: park it again once it is dark. */
+  lapse() {
+    this.#holding = false;
+  }
+
   #newNight(s) {
     if (s.night === this.#night) return;
     this.#night = s.night;

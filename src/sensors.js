@@ -30,15 +30,26 @@ export function normalizeSensors(body) {
   };
 }
 
-export async function requestWalkBy() {
+async function bedroom(action) {
   const response = await fetch('http://127.0.0.1:8875/bedroom', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Bedroom-Request': 'home-assistant' },
-    body: JSON.stringify({ action: 'walkby' }),
+    body: JSON.stringify({ action }),
     signal: AbortSignal.timeout(15000),
   });
-  await response.text();
+  const body = await response.text();
   if (!response.ok) throw new Error(`Bedroom bridge returned ${response.status}`);
+  return JSON.parse(body).speech;
+}
+
+/** Hue sometimes says a lamp is on and lets it go again within seconds, so look
+    back until nothing had to be sent again. The bridge says '' when it did nothing. */
+export async function requestWalkBy({ ask = bedroom, waitMs = 10_000, tries = 3 } = {}) {
+  let sent = await ask('walkby');
+  for (let i = 0; sent && i < tries; i++) {
+    await new Promise((done) => setTimeout(done, waitMs));
+    sent = await ask('retry');
+  }
 }
 
 export function createSensorHandler({ events, state, onWalkBy, log = createLogger('sensors') }) {

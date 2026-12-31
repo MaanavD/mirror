@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-function mirror() {
+function mirror(options = {}) {
   let clock = 0, poll, builds = 0;
   const events = new EventTarget();
   const context = {
@@ -14,7 +14,7 @@ function mirror() {
     fetch: async () => { throw new TypeError('Failed to fetch'); },
   };
   vm.runInNewContext(readFileSync(new URL('../public/wizard/presence.js', import.meta.url), 'utf8'), context);
-  const page = context.window.Presence({ events, build: () => ++builds });
+  const page = context.window.Presence({ events, build: () => ++builds, ...options });
   return {
     page, context, builds: () => builds,
     tick(ms) { clock += ms; return poll(); },
@@ -60,4 +60,17 @@ test('a late poll cannot erase a newer wake, and polling resumes without events'
   assert.equal(m.page.mode, 'arriving');
   await m.tick(16000);
   assert.equal(m.page.mode, 'off');
+});
+
+test('an empty room does not end what the mirror lit itself to say', async () => {
+  let held = true;
+  const m = mirror({ held: () => held });
+  m.send('sensors', { present: false });
+  m.send('state', { display: { on: true } });
+  const wait = async (seconds) => { for (let i = 0; i < seconds; i++) { await m.tick(1000); m.send('sensors', { present: false }); } };
+  await wait(20);
+  assert.equal(m.page.mode, 'arriving');
+  held = false;
+  await wait(4);
+  assert.equal(m.page.mode, 'leaving');
 });

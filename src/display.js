@@ -90,6 +90,21 @@ export class DisplayController {
     };
   }
 
+  /** What the Pi says about its panel, a hold included; null when it does not answer. */
+  async status() {
+    const { piAgentUrl, piAgentToken, relayTimeoutMs } = this.#config.display;
+    if (this.#config.mock || !piAgentUrl) return null;
+    try {
+      const panel = await fetchJson(`${piAgentUrl}/display/status`, {
+        headers: piAgentToken ? { authorization: `Bearer ${piAgentToken}` } : {},
+        timeoutMs: relayTimeoutMs,
+      });
+      return typeof panel?.on === 'boolean' ? panel : null;
+    } catch {
+      return null;
+    }
+  }
+
   async relayManual(payload) {
     const { piAgentUrl, piAgentToken, relayTimeoutMs } = this.#config.display;
     if (this.#config.mock) return { relay: 'mock' };

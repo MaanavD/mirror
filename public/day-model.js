@@ -30,19 +30,11 @@ function likelyMeeting(event) {
     && Number.isFinite(instant(event.start)) && !NON_MEETING.test(String(event.title ?? '').trim()));
 }
 
-// A sleep supplement is timed from the next meeting rather than bed: the
-// evening before an early start lands in the wind-down, before lights out.
-export const MEETING_CUTOFFS = [
+// A sleep supplement is timed from getting up: the alarm, or the planned wake
+// time without one. src/reminder.js lights the mirror for it.
+export const WAKE_CUTOFFS = [
   { id:'magnesium', label:'Magnesium glycinate', hoursBefore:10 },
 ];
-
-export function nextMeeting(calendarEntry, now=Date.now(), zone='America/Los_Angeles') {
-  const data=calendarEntry?.data ?? calendarEntry;
-  if(!data || data.configured===false || data.coverageComplete===false) return null;
-  return allEvents(data)
-    .filter(event=>instant(event.start)>now && likelyMeeting(event))
-    .sort((a,b)=>instant(a.start)-instant(b.start))[0] ?? null;
-}
 
 export function firstMeetingTomorrow(calendarEntry, now=Date.now(), zone='America/Los_Angeles') {
   const data=calendarEntry?.data ?? calendarEntry;
@@ -144,22 +136,17 @@ export function streamFor(state, now=Date.now(), sleep=null, {allCutoffs=false}=
     cursor=Math.max(cursor,end);
   }
   if(ready&&rows.length&&Number.isFinite(bedAt)&&bedAt-cursor>=60*MINUTE)rows.push({kind:'gap',at:cursor,end:bedAt,beforeBed:true});
-  if(ready){
-    const meeting=nextMeeting(m.calendar,now,zone),meetingAt=meeting?instant(meeting.start):NaN;
-    if(Number.isFinite(meetingAt)){
-      for(const c of MEETING_CUTOFFS){
-        const at=meetingAt-c.hoursBefore*60*MINUTE;
-        if(at>now&&at<=horizon)
-          rows.push({kind:'cutoff',id:c.id,at,title:c.label,rule:`${c.hoursBefore}h before next meeting`,sub:`${c.hoursBefore}h before next meeting`,live:false});
-      }
-    }
+  // It stays until bed: nobody has to have been looking at the minute it was due.
+  if(Number.isFinite(bedAt)&&bedAt>now)for(const c of WAKE_CUTOFFS){
+    const at=wakeTimeFor(state,now,sleep,zone)-c.hoursBefore*60*MINUTE;
+    if(at<=bedAt)rows.push({kind:'cutoff',id:c.id,at,title:c.label,rule:`${c.hoursBefore}h before you get up`,sub:`${c.hoursBefore}h before you get up`,live:at<=now});
   }
   if(Number.isFinite(bedAt)&&bedAt>now){
     const {cutoffs,next}=cutoffsFor(bedAt,now,zone);
     const shown=allCutoffs?cutoffs.filter(c=>!c.past):next?[next]:[];
     const seen=new Set();
     for(const c of shown){
-      if(seen.has(c.at)){rows.find(r=>r.kind==='cutoff'&&r.at===c.at).title+=` · ${c.label.toLowerCase()}`;continue;}
+      if(seen.has(c.at)){rows.find(r=>r.kind==='cutoff'&&r.at===c.at&&r.rule===c.rule).title+=` · ${c.label.toLowerCase()}`;continue;}
       seen.add(c.at);
       rows.push({kind:'cutoff',id:c.id,at:c.at,end:c.atEnd,title:c.label,rule:c.rule,sub:c.sub,live:c.at<=now});
     }
@@ -204,6 +191,9 @@ export function alarmFor(state, now, sleep, zone) {
   const how=a.alone?`${a.echo?'Echo':'Eight Sleep'} only`:a.at===a.echo?a.bed&&`Eight Sleep ${t(a.bed)}`:a.echo&&`Echo ${t(a.echo)}`;
   return {at,how:[how,a.lampsAt&&instant(a.lampsAt)>now?`lights ${t(a.lampsAt)}`:null].filter(Boolean).join(' · ')};
 }
+
+/** When Maanav has to be up: whichever alarm rings, or the planned time without one. */
+export const wakeTimeFor=(state,now,sleep,zone)=>alarmFor(state,now,sleep,zone)?.at??sleep.wakeAt;
 
 const DAY_MS=86400000,noon=day=>Date.parse(`${day}T12:00:00Z`);
 const monthDay=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',month:'short',day:'numeric'});

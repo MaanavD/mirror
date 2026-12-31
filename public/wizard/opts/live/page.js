@@ -3,7 +3,7 @@
 //   ?notrial&t=9            one still, no sensors           &linger[=seconds]   with the second layer
 //   ?notrial                loops the 15 s                  ?state=sample       the invented busy day
 //   ?example=morning        an example of the default's     &at=22:40           pretend it is this time
-import { moment } from './moment.js';
+import { moment, remindFor } from './moment.js';
 import { draw, drawing } from './map.js';
 import { wall } from './wall.js';
 import { localInstant } from '/day-model.js';
@@ -50,10 +50,11 @@ if (Q.has('notrial')) {
   wall({
     events: es,
     build() { if (!state) return false; try {
-      if (!M || Date.now() - looked > 25000) see(); last = performance.now();
+      if (!M || Date.now() - looked > 25000 || M.remind !== remindFor(state, now())) see(); last = performance.now();
       if (map?.key !== M.key) { if (spare?.key !== M.key) { if (job?.key !== M.key) make(); all(); } if (spare) { hang(spare); spare = null; } }
       map.reset(M); begun = performance.now(); } catch (err) { console.error(err); return false; } drawn = map.moment.phase; minute = 0; svg.style.translate = `${Math.round(Math.random() * 6 - 3)}px ${Math.round(Math.random() * 6 - 3)}px`; return true; }, // a few pixels' drift against burn-in
     tick(amb) { const n = Math.floor(now() / 6e4); if (n !== minute || face !== M) { minute = n; if (face === M) see(); face = M; map.tick(M, amb); } map.say(voice?.until > Date.now() ? voice.text : '', amb); },
+    held: () => !!remindFor(state, now()),
     phase: () => M.phase !== drawn,
     penned: () => [map.end, map.lingerEnd], // seconds until the map, and then the linger layer, stand finished
     seek: (t, o) => { last = performance.now(); map.seek(t, o); },

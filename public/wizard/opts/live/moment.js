@@ -14,6 +14,9 @@ export function presetFor(e, presets) {
   return presets.rules.find((r) => r.words?.some(has) && !r.unless?.some(has)) ?? presets.rules.find((r) => r.calendar && new RegExp(r.calendar).test(e.calendarId ?? '')) ?? presets.otherwise;
 }
 
+/** What the mirror lit itself up to say, while it lasts. */
+export const remindFor = (state, now) => { const r = state?.reminder; return r && Date.parse(r.until) > now ? r.title : null; };
+
 export function moment(state, now, presets) {
   const m = state?.modules ?? {}, zone = m.calendar?.data?.timeZone ?? 'America/Los_Angeles';
   const server = scheduleFromState(state?.sleep), sleep = server ? { ...server, phase: phaseAt(server, now) } : sleepSchedule({ now, zone, calendar: m.calendar, wellness: m.wellness });
@@ -37,6 +40,7 @@ export function moment(state, now, presets) {
     h2 = leave != null ? (leave <= MINUTE ? 'leave now' : `leave in ${span(leave)}`) : row.now ? `until ${hour(row.end)}` : row.at - now <= MINUTE ? 'starting' : `in ${span(row.at - now)}`; if (morning && !row.now && leave == null) h2 = 'first up, ' + h2; }
   else if (winddown) { h1 = 'Bed'; h2 = `in ${span(sleep.bedAt - now)}`; if (alarm && !alarm.at) h2 += ', no alarm set'; else if (!sleep.firstMeeting) h2 += ', nothing early'; }
   else { h1 = head.title; h2 = head.detail ?? ''; }
+  const remind = remindFor(state, now); if (remind) { h1 = remind; h2 = `time to take it, up at ${clock(alarm?.at ?? sleep.wakeAt)}`; }
 
   // one weather line; rain and sun belong beside the hours they concern
   const sky = skyFor(state, now, zone, phase), cur = fresh(m.weather, 'weather', now) ? m.weather.data?.current : null, call = !winddown ? comfortFor(m.weather, now, zone) : null, wet = (c) => c >= 51 && c <= 99, falls = call && /^(Rain|Snow|Thunder)/.test(call);
@@ -54,7 +58,7 @@ export function moment(state, now, presets) {
     else if (fresh(m.astro, 'astro', now) && riseAt > now && riseAt - now <= 2 * HOUR) notes.push({ kind: 'dusk', draw: 'sunrise', at: riseAt, text: `sunrise ${clock(riseAt)}` }); }
   if (morning) { const n = lastNightFor(state, now); if (n?.asleep) notes.push({ kind: 'word', at: dawn, text: `slept ${span(n.hours * HOUR)}`, sub: Number.isFinite(n.score) ? `score ${n.score}` : null }); }
   // Evening rules: by day only the next one, and only once it is within two hours. From wind-down all of them.
-  if (!dark && !morning) for (const r of stream.rows.filter((r) => r.kind === 'cutoff' && (winddown || r.at - now <= 2 * HOUR))) notes.push({ kind: 'rule', draw: { caffeine: 'goblet', skincare: 'potion' }[r.id], at: Math.max(r.at, now), time: r.end ? null : clock(r.at), text: r.id === 'caffeine' && r.end ? `caffeine till ${clock(r.end)}` : r.id === 'skincare' ? r.title.replaceAll(' · ', ', ') : r.title.toLowerCase().replaceAll(' · ', ', ') + (r.end ? `, till ${clock(r.end)}` : ''), sub: r.sub?.replaceAll(' · ', ', ') ?? null, subNow: true });
+  if (!dark && !morning) for (const r of stream.rows.filter((r) => r.kind === 'cutoff' && (winddown || r.at - now <= 2 * HOUR))) notes.push({ kind: 'rule', draw: { caffeine: 'goblet', skincare: 'potion', magnesium: 'mortar' }[r.id], at: Math.max(r.at, now), time: r.end ? null : clock(r.at), text: r.id === 'caffeine' && r.end ? `caffeine till ${clock(r.end)}` : r.id === 'skincare' ? r.title.replaceAll(' · ', ', ') : r.title.toLowerCase().replaceAll(' · ', ', ') + (r.end ? `, till ${clock(r.end)}` : ''), sub: r.sub?.replaceAll(' · ', ', ') ?? null, subNow: true });
 
   const bed = { time: bedAt && !dark ? clock(bedAt) : '', lines: [] }, nearBed = bedAt && bedAt - now <= 3 * HOUR && !dark;
   const up = []; if (bedAt && !dark) { up.push(alarm?.at ? clock(alarm.at) : `up at ${clock(sleep.wakeAt)}`); if (alarm?.at && alarm.how) up.push(...alarm.how.split(' · ').map((s) => s.replace(/\s?[AP]M/g, ''))); else if (sleep.bedBasis === 'first meeting' && sleep.firstMeeting) up.push(`for ${clock(sleep.firstMeeting.at)} ${sleep.firstMeeting.title}`); }
@@ -79,6 +83,6 @@ export function moment(state, now, presets) {
   const lamps = heard.length ? heard.map((l) => ({ id: l.entityId, on: l.on, level: l.on ? Math.min(1, Math.max(.04, Number.isFinite(l.brightness) ? l.brightness / 255 : .75)) : 0, rgb: Array.isArray(l.rgb) ? l.rgb : null })) : null;
   const sig = JSON.stringify([day, phase, events.map((e) => [e.id, e.at, e.end, e.title]), notes.map((n) => n.kind)]);
   return { now, zone, day, dawn, phase, dark, sleep, bedAt: bedAt ?? dusk, clock: clock(now), date: new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long', month: 'long', day: 'numeric' }).format(now),
-    weather, h1, h2, place, allDay: dark ? [] : stream.allDay, events, notes, bed, lamps, threads, music, linger, sig, presets,
+    weather, h1, h2, remind, place, allDay: dark ? [] : stream.allDay, events, notes, bed, lamps, threads, music, linger, sig, presets,
     stale: ['calendar', 'weather'].some((k) => m[k]?.data && !fresh(m[k], k, now)) };
 }

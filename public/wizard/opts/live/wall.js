@@ -1,9 +1,9 @@
 // The generated map driven by presence.js (shared with the sample pages), plus its own two extras:
 // the linger layer after standing 8 s, and lifting one map to pen the next when wind-down or bedtime begins.
-export function wall({ events, build, tick, phase, seek, penned }) {
+export function wall({ events, build, tick, phase, seek, penned, held }) {
   const HOLD = 11.5, LIFT = 11.9, END = 15, LIFTLEN = 1.2, EASY = .6, SLOW = .85, LINGER = 8;
   let stay = null, turn = false, kick = () => {};
-  const P = window.Presence({ events, build: () => { if (turn || !build()) return false; stay = null; kick(); return true; } });
+  const P = window.Presence({ events, held, build: () => { if (turn || !build()) return false; stay = null; kick(); return true; } });
   P.onPoll = (now, on) => { if (!on) turn = false; if (P.mode !== 'arriving') return; tick(now / 1000);
     if (stay == null && P.since != null && now - P.since >= LINGER * 1000 && now - P.started > 6000) stay = now;
     if (phase() && now - P.started > 15000) { P.mode = 'leaving'; P.started = now; turn = true; } };

@@ -56,22 +56,25 @@ const sched=(s,t)=>sleepSchedule({now:t,zone,calendar:at_(s,t).modules.calendar,
 test('stream: one chronological list with gaps, the next cutoff and bed',()=>{
  const s=state([event('a',10,12),event('b',11,13),event('free',15,16,{busy:false}),event('dinner',19,20),event('day',8,23,{allDay:true})]);
  const t=localInstant('2026-09-06',11,zone,30),st=streamFor(s,t,sched(s,t));
- assert.deepEqual(st.rows.map(r=>r.kind+(r.id?':'+r.id:'')),['event:a','event:b','cutoff:caffeine','gap','event:dinner','gap','bed']);
+ assert.deepEqual(st.rows.map(r=>r.kind+(r.id?':'+r.id:'')),['event:a','event:b','cutoff:caffeine','gap','event:dinner','gap','cutoff:magnesium','bed']);
  assert.equal(st.rows[0].now,true);
  assert.deepEqual(st.allDay,['day']);
 });
 
-test('stream: magnesium glycinate sits 10h before the next meeting, not before bed',()=>{
- const standup={id:'standup',title:'Standup',allDay:false,start:new Date(localInstant('2026-09-07',9,zone)).toISOString(),end:new Date(localInstant('2026-09-07',10,zone)).toISOString(),busy:true};
- const dance={id:'dance',title:'Raj Dance practice',allDay:false,start:new Date(localInstant('2026-09-07',7,zone)).toISOString(),end:new Date(localInstant('2026-09-07',8,zone)).toISOString(),busy:true};
- const s=state([dance,standup]),t=localInstant('2026-09-06',11,zone,30),st=streamFor(s,t,sched(s,t));
- const row=st.rows.find(r=>r.id==='magnesium');
- assert.ok(row,'supplement row is scheduled');
+test('stream: magnesium glycinate sits 10h before getting up, whatever the calendar says',()=>{
+ const t=localInstant('2026-09-06',11,zone,30),s=state([]),sleep=sched(s,t);
+ const row=streamFor(s,t,sleep).rows.find(r=>r.id==='magnesium');
  assert.equal(row.title,'Magnesium glycinate');
- assert.equal(row.at,localInstant('2026-09-06',23,zone));
- assert.ok(st.rows.some(r=>r.kind==='bed'));
- // Past its time it drops off rather than lingering as a missed reminder.
- assert.equal(streamFor(s,localInstant('2026-09-06',23,zone,30),sched(s,localInstant('2026-09-06',23,zone,30))).rows.some(r=>r.id==='magnesium'),false);
+ assert.equal(row.at,sleep.wakeAt-10*60*60000);
+ // An alarm moves it, and the meal and exercise rows it can land on keep their own names.
+ const early={...sleep,wakeAt:sleep.bedAt+6*60*60000},rows=streamFor(s,t,early,{allCutoffs:true}).rows;
+ assert.equal(rows.find(r=>r.id==='magnesium').at,early.bedAt-4*60*60000);
+ assert.equal(rows.find(r=>r.id==='magnesium').title,'Magnesium glycinate');
+ assert.equal(rows.find(r=>r.id==='exercise').title,'Finish exercise · last meal');
+ // Once due it stays until bed, and is gone after that.
+ const due=streamFor(s,row.at+30*60000,sleep).rows.find(r=>r.id==='magnesium');
+ assert.equal(due.live,true);
+ assert.equal(streamFor(s,sleep.bedAt+60000,sleep).rows.some(r=>r.id==='magnesium'),false);
 });
 
 test('stream: a stale calendar never claims free time',()=>{

@@ -4,6 +4,7 @@ import {
   SENSOR_MAX_LUX,
   createSensorHandler,
   normalizeSensors,
+  requestWalkBy,
 } from '../src/sensors.js';
 
 function fakeEvents(size = 2) {
@@ -72,4 +73,16 @@ test('walk-by lighting only fires on fresh clear to occupied transitions', () =>
   assert.equal(calls, 0);
   for (const value of [false, true, true, true, false, true]) send(value);
   assert.equal(calls, 2);
+});
+
+test('walk-by lighting looks back until nothing had to be sent again', async () => {
+  const run = async (...answers) => {
+    const asked = [];
+    await requestWalkBy({ waitMs: 0, ask: async (action) => { asked.push(action); return answers.shift() ?? ''; } });
+    return asked;
+  };
+  assert.deepEqual(await run(''), ['walkby'], 'lights already on, or not wanted');
+  assert.deepEqual(await run('on'), ['walkby', 'retry']);
+  assert.deepEqual(await run('on', 'again'), ['walkby', 'retry', 'retry']);
+  assert.deepEqual(await run('on', 'again', 'again', 'again', 'again'), ['walkby', 'retry', 'retry', 'retry'], 'and gives up');
 });

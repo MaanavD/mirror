@@ -4,6 +4,7 @@ import config from './src/config.js';
 import { DiskCache } from './src/cache.js';
 import { DisplayController, requireDisplayToken } from './src/display.js';
 import { NightGuard } from './src/night-guard.js';
+import { Reminder } from './src/reminder.js';
 import { createLogger } from './src/logger.js';
 import modules from './src/modules/index.js';
 import { createPresenceHandler } from './src/presence.js';
@@ -27,11 +28,12 @@ const events = createEventStream({ store, log: createLogger('sse'),
 const sensors = { present: null, lux: null, updatedAt: null };
 const sensorHandler = createSensorHandler({
   events, state: sensors, log: createLogger('sensors'),
-  onWalkBy: !config.mock && process.env.BEDROOM_WALK_BY === '1' ? requestWalkBy : null,
+  onWalkBy: !config.mock && process.env.BEDROOM_WALK_BY === '1' ? () => requestWalkBy() : null,
 });
 const display = new DisplayController({ config, store, log: createLogger('display') });
 const voice = new Voice({ config, log: createLogger('voice') });
 const night = new NightGuard({ config, store, display, log: createLogger('night') });
+const reminder = new Reminder({ config, store, display, night, cache });
 
 const app = express();
 app.disable('x-powered-by');
@@ -207,6 +209,7 @@ const server = app.listen(config.port, config.host, () => {
 store.refreshAll('boot').then(() => log.info('initial refresh complete'));
 scheduler.start();
 night.start();
+if (!config.mock) reminder.start();
 
 // Hermy's ears: after every publish, look for transitions worth speaking
 // about (readiness extremes, weather battles, flight day, area clean).
@@ -219,6 +222,7 @@ async function shutdown(signal) {
   log.info(`${signal} — shutting down`);
   scheduler.stop();
   night.stop();
+  reminder.stop();
   events.closeAll();
   await cache.close();
   server.close(() => process.exit(0));

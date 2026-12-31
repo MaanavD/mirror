@@ -1,8 +1,9 @@
 // When the map is penned and when it is lifted, for every trial page. Classic script: window.Presence(options) returns the live state.
+//   held(): true while the mirror lit itself to say something, so that an empty room does not end it
 //   mode: 'off' (panel dark), 'arriving' (pen, then hold), 'leaving' (lift, farewell), 'gone' (black, panel still lit)
 // The Pi dims the panel 8 to 10 s after its sensor last saw someone and reports "off" only once it is dark, so the farewell
 // has to start from the sensor: `grace` seconds after the first reading that says nobody is there.
-window.Presence = function ({ events, build = () => true, drawn = 3, grace = 2 } = {}) {
+window.Presence = function ({ events, build = () => true, drawn = 3, grace = 2, held = () => false } = {}) {
   const Q = new URLSearchParams(location.search), BENCH = Q.has('bench'), PREVIEW = Q.has('preview');
   const log = (m) => { fetch('/api/trial?log=' + encodeURIComponent(m)).then(r => r.text()).catch(() => {}); };
   // ?bench: no sensors. A scripted visit repeats every 40 s (dark 3 s, panel on, seen 4.5 to 25 s, panel off at 33 s), so the Pi can be measured with nobody there.
@@ -20,7 +21,7 @@ window.Presence = function ({ events, build = () => true, drawn = 3, grace = 2 }
     if (seen !== saw) { saw = seen; log('sensor ' + seen); }
     if (!isOn) { P.mode = 'off'; P.since = null; firstFalse = null; }
     else {
-      if (seen === true) { firstFalse = null; P.since ??= sent; } else if (seen === false) { firstFalse ??= sent; P.since = null; } // stamped when asked, not when answered
+      if (seen === true) { firstFalse = null; P.since ??= sent; } else if (seen === false) { firstFalse = held() ? null : firstFalse ?? sent; P.since = null; } // stamped when asked, not when answered
       if (on !== true) { firstFalse = null; P.arrive(now); }
       else if (seen === true || P.mode === 'off') P.arrive(now);
       else if (P.mode === 'arriving' && firstFalse != null && now - firstFalse >= grace * 1000 && now - P.started >= drawn * 1000) { P.mode = 'leaving'; P.started = now; }

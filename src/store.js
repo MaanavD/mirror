@@ -5,7 +5,7 @@ import { createLogger } from './logger.js';
  * The single source of truth behind GET /api/state.
  *
  * Shape (contract with the frontend — keep it boring):
- *   { generatedAt, modules: { <name>: { data, fetchedAt, stale } }, display: { on }, sleep }
+ *   { generatedAt, modules: { <name>: { data, fetchedAt, stale } }, display: { on }, sleep, reminder }
  *
  * A module never crashes the process: a failed refresh keeps the last-good data
  * and lets it age into `stale: true`.
@@ -32,6 +32,7 @@ export class Store {
       modules: {},
       display: { on: true },
       sleep: null,
+      reminder: null,
     };
 
     // Hydrate from disk so the very first /api/state is useful even offline.
@@ -89,7 +90,7 @@ export class Store {
   }
 
   #computeSignature() {
-    return JSON.stringify({ modules: this.#state.modules, display: this.#state.display, sleep: this.#state.sleep });
+    return JSON.stringify({ modules: this.#state.modules, display: this.#state.display, sleep: this.#state.sleep, reminder: this.#state.reminder });
   }
 
   /** Publishes only when something a viewer could notice actually changed. */
@@ -119,6 +120,12 @@ export class Store {
   /** The night schedule (src/night-guard.js); published only when it changes. */
   setSleep(sleep) {
     this.#state.sleep = sleep ?? null;
+    return this.#publish();
+  }
+
+  /** What the mirror lit itself up to say (src/reminder.js), or null. */
+  setReminder(reminder) {
+    this.#state.reminder = reminder ?? null;
     return this.#publish();
   }
 
