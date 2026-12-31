@@ -307,6 +307,13 @@ Soft state is what the mirror actually obeys: display off fades the whole
 dashboard to pure black, pushed to every client instantly over SSE. On a two-way
 mirror, black **is** off — the panel relay is a power optimisation on top.
 
+### Walk-by lighting
+
+Set `BEDROOM_WALK_BY=1` to send fresh clear-to-occupied transitions from
+`/api/sensors` to the local bedroom bridge on port 8875. The bridge checks
+occupancy, daylight, sleep and manual overrides before turning on lights.
+Mock mode and display animation pings never trigger lighting.
+
 ### Presence → full-intensity motion
 
 The kiosk idles in `calm`: every ambient animation runs, at ~40% intensity on

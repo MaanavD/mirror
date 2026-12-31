@@ -7,7 +7,7 @@ import { NightGuard } from './src/night-guard.js';
 import { createLogger } from './src/logger.js';
 import modules from './src/modules/index.js';
 import { createPresenceHandler } from './src/presence.js';
-import { createSensorHandler } from './src/sensors.js';
+import { createSensorHandler, requestWalkBy } from './src/sensors.js';
 import { Scheduler } from './src/scheduler.js';
 import { createEventStream } from './src/sse.js';
 import { Store } from './src/store.js';
@@ -25,7 +25,10 @@ const scheduler = new Scheduler({ store, config, log: createLogger('scheduler') 
 const events = createEventStream({ store, log: createLogger('sse'),
   project: (state, req) => req.query.view === 'dashboard' ? dashboardState(state) : state });
 const sensors = { present: null, lux: null, updatedAt: null };
-const sensorHandler = createSensorHandler({ events, state: sensors, log: createLogger('sensors') });
+const sensorHandler = createSensorHandler({
+  events, state: sensors, log: createLogger('sensors'),
+  onWalkBy: !config.mock && process.env.BEDROOM_WALK_BY === '1' ? requestWalkBy : null,
+});
 const display = new DisplayController({ config, store, log: createLogger('display') });
 const voice = new Voice({ config, log: createLogger('voice') });
 const night = new NightGuard({ config, store, display, log: createLogger('night') });
