@@ -1,16 +1,9 @@
-import { existsSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const client = fileURLToPath(new URL('../../scripts/eight_sleep.py', import.meta.url));
-
-export function nativeEnabled(config) {
-  return config?.eightSleepNative && existsSync(join(homedir(), '.config/smart-mirror/eight-sleep-oauth.json'));
-}
 
 export async function readEightSleep(command, config) {
   const { stdout } = await run('python3', ['-I', client, command, config.timezone ?? 'America/Los_Angeles'], {

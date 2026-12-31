@@ -1,15 +1,8 @@
-import { nativeEnabled, readEightSleep, readRing } from './eight-sleep.js';
+import { readEightSleep, readRing } from './eight-sleep.js';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { execFile as execFileCallback } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { promisify } from 'node:util';
 
-const execFile = promisify(execFileCallback);
-
-export const EIGHT_SLEEP_CLIENT = join(homedir(), '.local/share/health-sync/eight_sleep_client.py');
-export const EIGHT_SLEEP_ALARMS = 'https://app-api.8slp.net/v2/users/{uid}/alarms';
-export const EIGHT_SLEEP_ENV_FILE = join(homedir(), '.config/smart-mirror/eight-sleep.env');
 export const CACHE_TTL_MS = 30 * 60_000;
 export const DEFAULT_SLEEP_HOURS = 8;
 export const DEFAULT_WAKE_DAY_CUTOFF_HOUR = 4;
@@ -19,44 +12,8 @@ export const DEFAULT_WELLNESS_PROFILE_FILE = join(homedir(), '.config/smart-mirr
 // A recorded night longer than this is a bad session, not a night of sleep.
 const MAX_SESSION_HOURS = 16;
 
-const ALARM_CLIENT_SCRIPT = `
-import json
-import os
-import sys
-import urllib.request
-
-sys.path.insert(0, os.path.dirname(${JSON.stringify(EIGHT_SLEEP_CLIENT)}))
-from eight_sleep_client import _creds, authenticate
-
-email, password = _creds()
-token, uid = authenticate(email, password)
-url = ${JSON.stringify(EIGHT_SLEEP_ALARMS)}.replace('{uid}', uid)
-request = urllib.request.Request(
-    url,
-    headers={
-        'authorization': f'Bearer {token}',
-        'user-agent': 'okhttp/4.9.3',
-        'accept': 'application/json',
-    },
-    method='GET',
-)
-with urllib.request.urlopen(request, timeout=10) as response:
-    sys.stdout.write(response.read().decode())
-`;
-
-let pythonRunner = (file, args, options) => execFile(file, args, options);
 let cached = null;
 let cachedAt = 0;
-
-/** Replace the subprocess runner in tests, returning a restore function. */
-export function setPythonRunner(runner) {
-  if (typeof runner !== 'function') throw new TypeError('python runner must be a function');
-  const previous = pythonRunner;
-  pythonRunner = runner;
-  return () => {
-    pythonRunner = previous;
-  };
-}
 
 export function clearWellnessCache() {
   cached = null;
@@ -76,60 +33,6 @@ function finite(...values) {
 function rounded(...values) {
   const number = finite(...values);
   return number === null ? null : Math.round(number);
-}
-
-function parseJsonOutput(result) {
-  const stdout = typeof result === 'string' ? result : result?.stdout;
-  if (typeof stdout !== 'string') throw new Error('Eight Sleep command returned no stdout');
-  const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
-  if (!lines.length) throw new Error('Eight Sleep command returned empty stdout');
-  try {
-    return JSON.parse(lines.at(-1));
-  } catch {
-    throw new Error('Eight Sleep command returned invalid JSON');
-  }
-}
-
-function filteredEightSleepEnv(envFile = EIGHT_SLEEP_ENV_FILE) {
-  const values = {};
-  try {
-    const source = readFileSync(envFile, 'utf8');
-    for (const line of source.split(/\r?\n/)) {
-      const match = /^\s*(EIGHT_SLEEP_EMAIL|EIGHT_SLEEP_PASSWORD)\s*=\s*(.*?)\s*$/.exec(line);
-      if (!match) continue;
-      let value = match[2];
-      if (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
-        value = value.slice(1, -1);
-      }
-      if (value) values[match[1]] = value;
-    }
-  } catch {
-    // The service may use process-level credentials; absence of this optional
-    // file is handled by the Eight Sleep client and logged without secrets.
-  }
-  return values;
-}
-
-function childEnv({ timezone, envFile = EIGHT_SLEEP_ENV_FILE } = {}) {
-  const env = {
-    ...process.env,
-    EIGHT_SLEEP_TZ: timezone ?? process.env.EIGHT_SLEEP_TZ ?? 'America/Los_Angeles',
-  };
-  // Do not replace explicit process credentials. Only add the two narrowly
-  // scoped keys the client needs when the service omitted them.
-  for (const [key, value] of Object.entries(filteredEightSleepEnv(envFile))) {
-    if (!String(env[key] ?? '').trim()) env[key] = value;
-  }
-  return env;
-}
-
-async function runJson(args, { timezone, timeoutMs = 10_000, envFile = EIGHT_SLEEP_ENV_FILE } = {}) {
-  const result = await pythonRunner('python3', args, {
-    timeout: timeoutMs,
-    maxBuffer: 2 * 1024 * 1024,
-    env: childEnv({ timezone, envFile }),
-  });
-  return parseJsonOutput(result);
 }
 
 function assertOk(payload, label) {
@@ -584,33 +487,15 @@ export function shapeWellness({
   };
 }
 
-async function fetchLive({ config, now, getModule, log }) {
+async function fetchLive({ config, now, getModule, log, readSleep = readEightSleep, readAlarm = readRing }) {
   const timezone = config?.timezone ?? 'America/Los_Angeles';
-  const timeoutMs = config?.fetchTimeoutMs ?? 10_000;
-  const envFile = config?.eightSleepEnvFile ?? EIGHT_SLEEP_ENV_FILE;
-  const native = nativeEnabled(config);
-  const sleep = native && readEightSleep('sleep', config);
-  const [readinessResult, wakeResult, alarmsResult] = await Promise.allSettled(native ? [
-    sleep.then(data => data.readiness),
-    sleep.then(data => data.wake),
-    readRing(config, now).then(ringAt => ({ ringAt })),
-  ] : [
-    runJson([EIGHT_SLEEP_CLIENT, 'readiness'], { timezone, timeoutMs, envFile }),
-    runJson([EIGHT_SLEEP_CLIENT, 'wake'], { timezone, timeoutMs, envFile }),
-    runJson(['-c', ALARM_CLIENT_SCRIPT], { timezone, timeoutMs, envFile }),
-  ]);
-  const readiness = readinessResult.status === 'fulfilled' ? readinessResult.value : null;
-  const wake = wakeResult.status === 'fulfilled' ? wakeResult.value : null;
-  const alarms = alarmsResult.status === 'fulfilled' ? alarmsResult.value : null;
-  const successful = [readiness, wake, alarms].filter((payload) => payload && payload.ok !== false);
-  if (!successful.length || (native && !wake)) {
-    const firstError = [readinessResult, wakeResult, alarmsResult]
-      .find((result) => result.status === 'rejected')?.reason;
-    throw new Error(`Eight Sleep unavailable: ${firstError?.message ?? 'all commands failed'}`);
+  const [sleep, ring] = await Promise.allSettled([readSleep('sleep', config), readAlarm(config, now)]);
+  if (sleep.status === 'rejected' || !sleep.value?.wake) {
+    throw new Error('Eight Sleep unavailable', { cause: sleep.reason });
   }
-  for (const [label, result] of [['readiness', readinessResult], ['wake', wakeResult], ['alarm', alarmsResult]]) {
-    if (result.status === 'rejected') log?.warn?.(`Eight Sleep ${label} fetch failed: ${result.reason?.message ?? result.reason}`);
-  }
+  const { readiness, wake } = sleep.value;
+  if (ring.status === 'rejected') log?.warn?.('Eight Sleep alarm unavailable');
+  const alarms = ring.status === 'fulfilled' ? { ringAt: ring.value } : null;
   const normalizedReadiness = readiness
     ? (() => {
       try { return normalizeReadiness(readiness); } catch { return null; }
@@ -641,14 +526,6 @@ async function fetchLive({ config, now, getModule, log }) {
     calendar: getModule?.('calendar'),
     weather: getModule?.('weather'),
   });
-}
-
-export function setAlarm() {
-  if (process.env.ENABLE_EIGHTSLEEP_WRITE !== '1') {
-    throw new Error('Eight Sleep alarm writes require ENABLE_EIGHTSLEEP_WRITE=1');
-  }
-  // Deliberately inert until a write endpoint is validated; UI never calls this.
-  return { ok: false, implemented: false };
 }
 
 export const wellnessModule = {

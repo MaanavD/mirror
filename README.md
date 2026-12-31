@@ -366,28 +366,22 @@ night, lights, getting up — none of it wakes the glass. Only a manual
 `POST /api/display/manual {"mode":"on"}` releases a night early.
 `/api/state.sleep` and `/healthz` show the current phase.
 
-### Eight Sleep sleep summaries and alarms
+### Eight Sleep summaries and alarms
 
 Run `python3 scripts/eight_sleep.py login` as the mirror service user.
-Open the printed authorization URL in a browser on that machine and grant
-sleep and device reads. The loopback callback stores renewable credentials
-in `~/.config/smart-mirror/eight-sleep-oauth.json` with mode 0600. Keep this
-file private. The client uses Python 3.10+ and the standard library.
+Open the printed URL in a browser on that machine and grant sleep and device
+reads. The loopback callback stores renewable credentials in
+`~/.config/smart-mirror/eight-sleep-oauth.json` with mode 0600. Keep this file
+private. The client uses Python 3.10+ and the standard library.
 
-Set `EIGHT_SLEEP_NATIVE=1` and restart the service. Until login completes,
-the existing client stays active. After login, the next refresh uses
-[Eight Sleep's official server](https://public-api.8slp.net/connectors).
-The mirror uses the reported wake time, sleep fitness score, and up to seven
-nights of daily HRV and score averages. Incomplete nights stay provisional.
-The alarm panel uses the next scheduled ring and falls back to Home Assistant
-if the service is unavailable. Home Assistant still supplies the Echo,
-sunrise lights, bed presence, and ringing alarm controls.
+The mirror uses [Eight Sleep’s official server](https://public-api.8slp.net/connectors)
+for wake time, sleep fitness score, up to seven nights of daily HRV and score
+averages, and the next scheduled Pod alarm. Home Assistant supplies Echo and
+light states. An unavailable Pod alarm does not count as proof of no alarm.
 
-To renew a revoked connection, repeat login. To roll back, set
-`EIGHT_SLEEP_NATIVE=0` and restart. The legacy client needs its original
-configuration for rollback. Eight Sleep groups local clients under
-“Tools on your computer”, so disconnecting that entry also affects other
-local clients.
+Repeat login to renew a revoked connection. Eight Sleep groups local clients
+under “Tools on your computer”, so disconnecting that entry also affects
+other local clients.
 
 ### Eight Sleep → display on
 
@@ -522,7 +516,7 @@ src/
     notion.js          todos (stub until the DB is shared)
     threads.js         T3 Code threads that are not settled, on every machine in T3_SERVERS
     lights.js          the four bedroom lamps, from Home Assistant
-    alarm.js           the next wake alarm (Echo and Eight Sleep), from Home Assistant
+    alarm.js           the next wake alarm from Home Assistant and Eight Sleep
     year.js            trips, weddings, birthdays: Notion Goals Tracker + calendar
 public/
   dashboard.html/.css/.js         the mirror page (hot-reloads on deploy)
