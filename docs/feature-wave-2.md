@@ -38,15 +38,12 @@ No current event → `NEXT: gym IN 45M` only. Truncate single line, Press Start 
 integer-of-8 sizing. Server-side compute in /api/state.
 
 ### F3+F44 wellness/emotion window — module: src/modules/wellness.js
-Inputs: eight_sleep readiness (port readiness() from
-~/.hermes/scripts/eight_sleep_client.py into node or shell out to python3),
+Inputs: Eight Sleep daily summaries via scripts/eight_sleep.py,
 calendar density (events today / waking hours), weather code.
 Emotion = composite → one of 5 PET glyphs (pixel-art, drawn as sprite or
 unicode block art): CHARGED / STEADY / TIRED / OVERLOADED / STORMY.
 Sub-line (time-weighted per gating table), e.g. `HRV 62 · PULL DAY · ALARM 6:40A`.
-Eight Sleep creds via env (same as script). Alarm read: client-api routines
-endpoint if available from trends payload; if not reachable, omit alarm segment.
-Write support: stub function setAlarm() behind ENABLE_EIGHTSLEEP_WRITE=0, not wired to UI.
+Use read-only OAuth for sleep and alarms. Omit the alarm segment if unavailable.
 
 ### F6 rain sparkline — extend src/modules/weather.js
 Open-Meteo minutely_15 precipitation next 2h → 8-bucket sparkline using block
