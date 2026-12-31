@@ -65,10 +65,10 @@ window.Presence = function ({ events, build = () => true, drawn = 3, grace = 2 }
     seen = s?.present;
     update(h.display.on, sent);
   }, 1000);
-  // Frame timing, reported every 10 s while the map shows (every 2 s in bench): callbacks per second and the worst gap between two.
-  let prev = 0, count = 0, worst = 0, from = 0;
-  P.frame = (n) => { if (!shown && !BENCH) { prev = 0; return; } if (prev) { count++; worst = Math.max(worst, n - prev); } else { from = n; count = 0; worst = 0; } prev = n;
-    if (n - from >= (BENCH ? 2000 : 10000)) { log(`${BENCH ? 'bench' : 'beat'} ${P.mode} ${P.variant ?? ''} raf=${(count * 1000 / (n - from)).toFixed(0)}/s worst=${worst.toFixed(0)}ms js=${(P.cost / Math.max(1, P.calls)).toFixed(1)}ms nodes=${document.getElementsByTagName('*').length}`); from = n; count = 0; worst = 0; P.cost = 0; P.calls = 0; } };
+  // Frame timing, reported every 10 s while the map shows (every 2 s in bench): how many frames came more than 20 ms after they were due, and the latest.
+  let prev = 0, count = 0, late = 0, worst = 0, from = 0;
+  P.frame = (n, due = 17) => { if (!shown) { prev = 0; return; } if (prev) { const by = n - prev - due; count++; if (by > 20) late++; worst = Math.max(worst, by); } else { from = n; count = late = worst = 0; } prev = n;
+    if (n - from >= (BENCH ? 2000 : 10000)) { log(`${BENCH ? 'bench' : 'beat'} ${P.mode} ${P.variant ?? ''} late=${late}/${count} by=${worst.toFixed(0)}ms js=${(P.cost / Math.max(1, P.calls)).toFixed(1)}ms nodes=${document.getElementsByTagName('*').length}`); from = n; count = late = worst = 0; P.cost = 0; P.calls = 0; } };
   // timed(fn): run one frame's drawing and add its script time to the report
   P.cost = 0; P.calls = 0; P.timed = (fn) => { const a = performance.now(); fn(); P.cost += performance.now() - a; P.calls++; };
   P.show(false); shown = false; veil.style.display = 'block';

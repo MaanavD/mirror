@@ -34,8 +34,9 @@ if (Q.has('notrial')) {
   const es = new EventSource('/api/events?view=dashboard'); es.addEventListener('state', (e) => { try { const s = JSON.parse(e.data); if (!invented && s?.modules) { state = s; fresh = true; } } catch {} });
   es.addEventListener('say', (e) => { try { const d = JSON.parse(e.data); voice = { text: String(d.text ?? '').slice(0, 220), until: Date.now() + Math.min(Number(d.holdMs) || 20000, 60000) }; } catch {} });
   // The map for the next arrival is always made beforehand, a few milliseconds at a time, so an arrival only has to start the pen.
-  let M = null, looked = 0, minute = 0, face = null, last = 0, spare = null, job = null, drawn = '';
-  const key = (m) => JSON.stringify([m.day, m.phase, m.weather, m.date, m.allDay, m.events.map((e) => [e.id, e.at, e.end, e.title, e.past, e.on]), m.notes, m.bed, m.lamps?.map((l) => l.id), m.threads, m.linger, m.stale, Math.floor(m.now / 18e5)]);
+  let M = null, looked = 0, begun = -1e9, minute = 0, face = null, last = 0, spare = null, job = null, drawn = '';
+  // A note about something going on is stamped with this very second. Rounded, or the whole map would be made again every 20 s while it is sunny.
+  const key = (m) => JSON.stringify([m.day, m.phase, m.weather, m.date, m.allDay, m.events.map((e) => [e.id, e.at, e.end, e.title, e.past, e.on]), m.notes.map((q) => ({ ...q, at: Math.floor(q.at / 6e5) })), m.bed, m.lamps?.map((l) => l.id), m.threads, m.linger, m.stale, Math.floor(m.now / 18e5)]);
   const see = () => { M = look(); M.key = key(M); looked = Date.now(); fresh = false; return M; }, dark = () => performance.now() - last > 1500;
   const hang = (m) => { if (svg.firstChild !== m.root) svg.replaceChildren(m.root); map = m; };
   const make = () => { const m = M; job = { key: m.key, it: drawing(document.createElement('div'), m) }; };
@@ -43,7 +44,7 @@ if (Q.has('notrial')) {
   const ready = () => map?.key === M.key || spare?.key === M.key;
   const later = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 300 }) : (f) => setTimeout(f, 30);
   const pump = () => { if (!job) return; try { work(4); } catch (err) { console.error(err); job = null; return; } if (job) later(pump); };
-  setInterval(() => { if (!state) return; const age = Date.now() - looked; if (!(age > 20000 || (fresh && age > 2000))) return; try { see(); } catch (err) { console.error(err); return; } if (!ready() && job?.key !== M.key) { make(); later(pump); } }, 1000);
+  setInterval(() => { if (!state || performance.now() - begun < 10000) return; /* not while the pen moves */ const age = Date.now() - looked; if (!(age > 20000 || (fresh && age > 2000))) return; try { see(); } catch (err) { console.error(err); return; } if (!ready() && job?.key !== M.key) { make(); later(pump); } }, 1000);
   const all = () => { while (job && !work(1e9)); };
   see(); make(); later(pump);
   wall({
@@ -51,9 +52,10 @@ if (Q.has('notrial')) {
     build() { if (!state) return false; try {
       if (!M || Date.now() - looked > 25000) see(); last = performance.now();
       if (map?.key !== M.key) { if (spare?.key !== M.key) { if (job?.key !== M.key) make(); all(); } if (spare) { hang(spare); spare = null; } }
-      map.reset(M); } catch (err) { console.error(err); return false; } drawn = map.moment.phase; minute = 0; svg.style.translate = `${Math.round(Math.random() * 6 - 3)}px ${Math.round(Math.random() * 6 - 3)}px`; return true; }, // a few pixels' drift against burn-in
+      map.reset(M); begun = performance.now(); } catch (err) { console.error(err); return false; } drawn = map.moment.phase; minute = 0; svg.style.translate = `${Math.round(Math.random() * 6 - 3)}px ${Math.round(Math.random() * 6 - 3)}px`; return true; }, // a few pixels' drift against burn-in
     tick(amb) { const n = Math.floor(now() / 6e4); if (n !== minute || face !== M) { minute = n; if (face === M) see(); face = M; map.tick(M, amb); } map.say(voice?.until > Date.now() ? voice.text : '', amb); },
     phase: () => M.phase !== drawn,
+    penned: () => [map.end, map.lingerEnd], // seconds until the map, and then the linger layer, stand finished
     seek: (t, o) => { last = performance.now(); map.seek(t, o); },
   });
   window.ready = 1;

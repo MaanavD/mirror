@@ -26,3 +26,9 @@ The live dashboard uses `/api/state?view=dashboard` and `/api/events?view=dashbo
 SSE respects socket backpressure: while a write is blocked, only the newest pending snapshot is retained. This prevents a slow kiosk from accumulating obsolete snapshots. Named events coalesce to their latest value while blocked. Polling runs every 15 seconds with one request in flight, within the one-minute freshness window of threads and lights. The thread strip disappears when its feed is stale.
 
 During the September 6 investigation, the Pi's Wi-Fi showed 40% packet loss to its local router and hundreds of milliseconds of latency; it was already on 5 GHz with power saving off. Reconnecting the same NetworkManager profile improved one short loss test but latency remained high. These software fixes reduce bandwidth and backlog; they do not establish that the radio/network problem is permanently repaired.
+
+## Frame drops on the live map
+
+`journalctl -u mirror-server | grep "\[trial\] beat"` shows one line for every 10 s the map is up. `late=3/300 by=67ms` means that 3 of 300 frames came more than 20 ms after they were due, the latest by 67 ms.
+
+The usual cause is power. When the supply sags, the Pi's firmware drops the CPU from 800 to about 320 MHz, and drawing then takes all of it. Check with `vcgencmd get_throttled` (`0x50005` means it is happening now) and `vcgencmd measure_clock arm` before you look for a cause in the page. At a steady 800 MHz the map draws 30 times a second with one or two late frames per visit.
