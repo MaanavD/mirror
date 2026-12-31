@@ -1,0 +1,13 @@
+{
+  "rules": [
+    { "words": ["run", "ran", "running", "jog", "hike", "ride"], "place": "grounds" },
+    { "words": ["gym", "workout", "boulder", "bouldering", "climb", "climbing", "lift", "swim", "yoga"], "place": "arena" },
+    { "words": ["friend", "breakfast", "brunch", "lunch", "dinner", "drinks", "pub", "party"], "place": "tavern" },
+    { "words": ["flight", "train", "airport", "station"], "place": "gate" },
+    { "words": ["errand", "shop", "shopping", "groceries", "market"], "place": "market" },
+    { "calendar": "work", "place": "office", "label": "The Office" }
+  ],
+  "otherwise": { "place": "room" },
+  "workshop": { "label": "The Workshop" },
+  "bed": { "label": "Bed" }
+}

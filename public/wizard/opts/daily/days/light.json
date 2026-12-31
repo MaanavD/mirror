@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-29", "now": "14:10", "bed": "00:30", "wake": "08:30",
+  "weather": { "temp": 8, "text": "drizzling", "rainFrom": "20:00", "rainTo": "22:00" },
+  "events": [
+    { "start": "12:15", "end": "12:45", "title": "ran 5 km", "calendar": "health", "done": true },
+    { "start": "15:30", "end": "16:15", "title": "Design review", "calendar": "work", "done": false },
+    { "start": "18:30", "end": "20:00", "title": "Bouldering", "calendar": "home", "done": false }
+  ],
+  "threads": { "running": 7, "finished": ["mirror"] },
+  "music": "Golden Brown, The Stranglers",
+  "plan": []
+}

@@ -1,0 +1,110 @@
+<!doctype html><meta charset=utf-8><style>
+@font-face{font-family:Fell;src:url(../../fonts/IMFeENrm28P.ttf)}@font-face{font-family:Fell;font-style:italic;src:url(../../fonts/IMFeENit28P.ttf)}
+@font-face{font-family:SC;src:url(../../fonts/IMFeGPsc28P.ttf)}@font-face{font-family:Alm;src:url(../../fonts/Almendra-Bold.ttf)}
+html,body{margin:0;background:#000}body{width:1080px;height:1920px;overflow:hidden}
+text{fill:#ecdcb4}.i{font:italic 34px Fell}.d{fill:#a39168}.sc{font:26px SC;letter-spacing:2px}.n{font:40px Alm}#A>text,#runl,#rain,#wa{opacity:var(--lab,1)}#ban,#ban2,#run,#wr{visibility:var(--vis,visible)}.w{font:9.5px SC;letter-spacing:.7px;fill-opacity:.92}.f{fill:none;stroke:#ecdcb4;stroke-width:1.4}
+</style><script src=../lib/rough.js></script><svg id=s viewBox="0 0 1080 1920" width=1080 height=1920></svg><script>
+const Q=new URLSearchParams(location.search),V=Q.get('v')||'a',INK='#ecdcb4',LOOP=15;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),seg=(t,a,b)=>clamp((t-a)/(b-a)),ease=k=>k*k*(3-2*k);
+const C='M190,570 L190,990 L270,1070 L270,1555',OUT='M135,1478 C100,1600 80,1760 300,1795 S800,1640 1130,1700',RUN='M236,640 C330,596 505,590 512,662 C518,726 360,742 236,700';
+const FOOT='M0,-15C6,-15 9,-7 7,0C6,5 -5,5 -6,0C-8,-7 -5,-15 0,-15ZM-5,8h10v4a5,5 0 0 1 -10,0Z';
+const s=document.getElementById('s');
+// Writing an attribute again with the same value still makes the Pi repaint, so skip those.
+{const sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(k,v){v=String(v);if(this.getAttribute(k)!==v)sa.call(this,k,v)}}
+const ban=(id,w,txt)=>`<g id=${id}><path d="M0,0h${w}l-9,16l9,16h-${w}l9,-16Z" fill=#000 stroke=${INK} stroke-width=1.6 /><text class=sc x=${w/2} y=23 text-anchor=middle style="font-size:20px;letter-spacing:1px">${txt}</text></g>`;
+// A wall is written, not ruled: rows of tiny lettering along a line, as on the real map.
+let pid=0;const band=(d,words,rows=3,gap=9)=>{const id='w'+pid++,str=(words+' · ').repeat(Math.ceil(900/(words.length+3)));return`<path id=${id} d="${d}" fill=none />`+[...Array(rows)].map((_,r)=>`<text class=w dy="${(r-(rows-1)/2)*gap+3.3}"><textPath href="#${id}" startOffset="${-r*41-7}">${str}</textPath></text>`).join('')};
+const pillar=(x,y)=>`<circle cx=${x} cy=${y} r=17 fill=#000 /><circle class=f cx=${x} cy=${y} r=11 /><circle cx=${x} cy=${y} r=3.2 fill=${INK} />`;
+const DAY='tuesday the twenty ninth of december · design review at half past three · bouldering at half past six · to bed at half past twelve';
+let spokes='';for(let i=0;i<24;i++){const a=i*Math.PI/12,c=Math.cos(a),n=Math.sin(a);spokes+=`M${270+c*62},${1650+n*62}L${270+c*83},${1650+n*83}`}
+let desks='';for(let r=0;r<6;r++)for(let c=0;c<2;c++)desks+=`M${446+c*24},${858+r*15}h18v9h-18Z`;
+let rungs='';for(let y=1446;y<1545;y+=12)rungs+=`M246,${y}H294`;
+s.innerHTML=`<defs><radialGradient id=rg><stop offset=.8 stop-color=#fff /><stop offset=1 stop-color=#fff stop-opacity=0 /></radialGradient>
+<mask id=m maskUnits=userSpaceOnUse x=0 y=0 width=1080 height=1920><circle id=mc cx=190 cy=570 r=0 fill=url(#rg) /></mask></defs>
+<g id=top><text id=clock x=52 y=215 style="font:176px Alm">2:10</text><text id=date class=sc x=60 y=274 style="font-size:30px">Tuesday, December 29</text>
+<text id=wx class="i d" x=60 y=324>8° and drizzling</text>
+<path id=fl d="M60,356C160,342 240,370 330,356S470,346 505,360" fill=none stroke=${INK} stroke-width=2.2 stroke-linecap=round pathLength=1 stroke-dasharray="1 1" />
+<text id=h1 class=i x=60 y=446 style="font-size:62px">Design review</text><text id=h2 class="i d" x=62 y=504 style="font-size:40px">in an hour and twenty</text>
+<text id=np class="i d" x=60 y=1850 style="font-size:30px">Golden Brown, The Stranglers</text></g>
+<g id=A mask=url(#m)>
+<g id=ink fill=${INK}></g><g id=g1></g><g id=g2></g>
+<path class=f id=run d="${RUN}" stroke-width=2 stroke-dasharray="1 9" stroke-linecap=round />
+<g id=rain stroke=${INK} stroke-width=1.6 stroke-linecap=round></g><g id=wr fill=${INK}></g><g id=wa fill=${INK}></g>${ban('ban',104,'You')}${ban('ban2',150,'mirror: done')}
+<g id=runl><text x=268 y=682><tspan class="i d" style="font-size:30px">ran 5 km</tspan></text></g>
+<text class="sc d" x=262 y=872 style="font-size:17px;letter-spacing:3px">The Office</text><text class=n x=262 y=914 style="font-size:34px">3:30</text><text class=i x=262 y=946 style="font-size:28px">Design review</text>
+<text class=n x=440 y=1186 text-anchor=middle style="font-size:34px">6:30</text><text class=i x=440 y=1220 text-anchor=middle style="font-size:28px">Bouldering</text>
+<text class="i d" x=74 y=1262 style="font-size:26px">rain at eight</text>
+<text class=sc x=137 y=1350 text-anchor=middle style="font-size:16px;letter-spacing:2.5px">The Workshop</text><text class="i d" x=137 y=1438 text-anchor=middle style="font-size:21px">seven at work</text>
+<text class=sc x=270 y=1660 text-anchor=middle style="font-size:22px;letter-spacing:3px">Bed</text><text class=n x=270 y=1690 text-anchor=middle style="font-size:24px">12:30</text>
+<path id=cp d="${C}" fill=none /><path id=e1 d="M137,1388m-56,0a56,18 0 1 0 112,0a56,18 0 1 0 -112,0" fill=none /><path id=e2 d="M133,1386m-36,0a36,12 0 1 1 72,0a36,12 0 1 1 -72,0" fill=none /><path id=op d="${OUT}" fill=none /><path id=rp d="${RUN}" fill=none /></g>
+<text id=mm class=i x=540 y=980 text-anchor=middle style="font-size:66px">Mischief managed.</text>`;
+const $=i=>document.getElementById(i);const rnd=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
+
+// ---- three ways of holding the pen -------------------------------------------------
+const STYLE=Q.get('s')||'nib',NS=s.namespaceURI,ink=$('ink');
+const vn=(x,k=0)=>{const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return (rnd(i+k*57.3)*(1-u)+rnd(i+1+k*57.3)*u)*2-1};
+const tmp=document.createElementNS(NS,'path');s.append(tmp);
+function sample(d,step=4){tmp.setAttribute('d',d);const L=tmp.getTotalLength(),n=Math.max(2,Math.round(L/step)),P=[];for(let i=0;i<=n;i++){const p=tmp.getPointAtLength(L*i/n);P.push([p.x,p.y])}return P}
+// One pen stroke as a filled shape: width follows the angle of a broad nib, the hand drifts a little, ends taper.
+function stroke(d,W,{nib=1,drift=1.1,taper=1,over=3,seed=0}={}){
+  let P=sample(d);const n=P.length-1,closed=Math.hypot(P[0][0]-P[n][0],P[0][1]-P[n][1])<1.5;
+  if(!closed&&over){const e=(a,b)=>{const l=Math.hypot(a[0]-b[0],a[1]-b[1])||1;return[a[0]+(a[0]-b[0])/l*over,a[1]+(a[1]-b[1])/l*over]};P=[e(P[0],P[1]),...P,e(P[n],P[n-1])]}
+  const m=P.length-1,A=[],B=[];
+  for(let i=0;i<=m;i++){const p=P[Math.max(0,i-1)],q=P[Math.min(m,i+1)],a=Math.atan2(q[1]-p[1],q[0]-p[0]),nx=-Math.sin(a),ny=Math.cos(a);
+    let w=W*(nib?(.42+.58*Math.abs(Math.sin(a-.62))):1)*(1+.16*vn(i*.11,seed));
+    if(taper&&!closed){const k=Math.min(1,i/3.5,(m-i)/3.5);w*=.35+.65*k}
+    const j=drift*vn(i*.035,seed+9),x=P[i][0]+nx*j,y=P[i][1]+ny*j;A.push([x+nx*w/2,y+ny*w/2]);B.push([x-nx*w/2,y-ny*w/2])}
+  stroke.last=[A,B.slice()];return'M'+A.concat(B.reverse()).map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L')+'Z'}
+const ln=(x1,y1,x2,y2)=>`M${x1},${y1}L${x2},${y2}`;
+const WALLS=[ln(153,570,153,1005),ln(153,1005,233,1085),ln(233,1085,233,1360),ln(233,1410,233,1557),
+ ln(227,570,227,626),ln(227,654,227,686),ln(227,714,227,872),ln(227,928,227,975),ln(227,975,307,1055),ln(307,1055,307,1166),ln(307,1214,307,1557),
+ ln(227,820,520,820),ln(520,820,520,980),ln(520,980,227,980),ln(233,1300,40,1300),ln(40,1300,40,1470),ln(40,1470,108,1470),ln(162,1470,233,1470),
+ ln(307,1166,324,1166),ln(307,1214,324,1214),'M323.6,1214A122,80 0 1 0 323.6,1166','M307,1557A100,100 0 1 1 233,1557'];
+const FINE=['M208,1650a62,62 0 1 1 0,.1','M263,1600a15,15 0 1 0 12,24a12,12 0 0 1 -12,-24','M92,1112q-20,-2 -16,-19q5,-15 22,-10q9,-21 34,-12q21,-14 37,7q23,0 21,18q-3,16 -22,16H92'];
+for(let y=1446;y<1548;y+=12)FINE.push(ln(240,y,300,y));
+const JAMBS=[[227,626],[227,654],[227,686],[227,714],[227,872],[227,928],[307,1166],[307,1214],[233,1360],[233,1410],[108,1470],[162,1470],[520,820],[520,980],[40,1300],[40,1470],[153,570],[227,570]];
+const add=(d,o={})=>{const p=document.createElementNS(NS,'path');p.setAttribute('d',d);for(const k in o)p.setAttribute(k,o[k]);ink.append(p);return p};
+let PEN=[],PENT=0;
+// Rain and pacing feet never stop. On their own layer they repaint a few small patches; left in the map they made the Pi redraw all of it every frame (17 fps).
+if(STYLE=='nib'){const o=document.createElementNS('http://www.w3.org/2000/svg','svg');o.setAttribute('viewBox','0 0 1080 1920');o.setAttribute('width',1080);o.setAttribute('height',1920);o.style.cssText='position:absolute;left:0;top:0;will-change:transform';s.after(o);o.append($('rain'),$('wa'))}
+
+// The nib map is really penned: each stroke grows along its own length, a few at a time, and is lifted the same way.
+if(STYLE=='nib'){$('A').removeAttribute('mask');const mk=(d,W,o)=>{stroke(d,W,o);const[A,B]=stroke.last;let L=0;for(let i=1;i<A.length;i++)L+=Math.hypot(A[i][0]-A[i-1][0],A[i][1]-A[i-1][1]);return{A,B,L,el:add(''),k:-1}};
+  PEN=[...WALLS.map((d,i)=>mk(d,6.4,{seed:i})),...FINE.map((d,i)=>mk(d,2.6,{seed:i+50,drift:.6,over:1.5}))];
+  let c=0;for(const p of PEN){p.t0=c;p.dur=Math.max(.14,p.L/900);c+=p.dur*.42}PENT=c+.5}
+function inkTo(tt){for(const p of PEN){const k=clamp((tt-p.t0)/p.dur);if(k===p.k)continue;p.k=k;const j=Math.round(k*(p.A.length-1));
+  p.el.setAttribute('d',j<1?'':'M'+p.A.slice(0,j+1).concat(p.B.slice(0,j+1).reverse()).map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join('L')+'Z')}
+  const lab=clamp((tt-PENT*.5)/(PENT*.4)).toFixed(2);if(lab!==inkTo.lab){inkTo.lab=lab;document.documentElement.style.setProperty('--lab',lab)}}
+if(STYLE=='solid'){add(WALLS.map((d,i)=>stroke(d,10,{seed:i,nib:0,taper:0,drift:.5,over:4})).join(''));add(FINE.map((d,i)=>stroke(d,1.9,{seed:i+50,nib:0,drift:.4,over:1})).join(''),{opacity:.8});
+  add(JAMBS.map(([x,y])=>`M${x-8},${y}a8,8 0 1 0 16,0a8,8 0 1 0 -16,0`).join(''))}
+if(STYLE=='rough'){const rc=rough.svg(s),o={stroke:INK,strokeWidth:1.5,roughness:.9,bowing:.6};WALLS.forEach((d,i)=>{const P=sample(d,10);const m=P.length-1,A=[],B=[];for(let k=0;k<=m;k++){const p=P[Math.max(0,k-1)],q=P[Math.min(m,k+1)],a=Math.atan2(q[1]-p[1],q[0]-p[0]);A.push([P[k][0]-Math.sin(a)*5.5,P[k][1]+Math.cos(a)*5.5]);B.push([P[k][0]+Math.sin(a)*5.5,P[k][1]-Math.cos(a)*5.5])}
+    if(d.includes('A')){ink.append(rc.curve(A,{...o,seed:i+1,fill:'none'}));ink.append(rc.curve(B,{...o,seed:i+31,fill:'none'}));for(let k=0;k<A.length;k+=2)ink.append(rc.line(A[k][0],A[k][1],B[k][0],B[k][1],{...o,strokeWidth:.9,seed:k+3}))}else ink.append(rc.polygon(A.concat(B.reverse()),{...o,seed:i+1,fill:INK,fillStyle:'hachure',hachureGap:4.5,hachureAngle:-41+i*7%30,fillWeight:.9}))});
+  FINE.forEach((d,i)=>{const g=/[aq]/.test(d)?rc.curve(sample(d,12),{...o,seed:i+90,strokeWidth:1.2,roughness:.5,fill:'none'}):rc.path(d,{...o,seed:i+90,strokeWidth:1.2,roughness:.7,fill:'none'});g.setAttribute('fill','none');ink.append(g)})}
+const wipes=[];function wipe(id,t0,d){const e=$(id),b=e.getBBox(),c=document.createElementNS(s.namespaceURI,'clipPath'),r=document.createElementNS(s.namespaceURI,'rect');c.id='c'+id;r.setAttribute('x',b.x-8);r.setAttribute('y',b.y-10);r.setAttribute('height',b.height+20);c.append(r);s.querySelector('defs').append(c);e.setAttribute('clip-path',`url(#c${id})`);wipes.push([r,b.width+16,t0,d])}
+const PT=(P,d)=>{const c=P._c??=new Map(),k=Math.round(d*2);let v=c.get(k);if(!v){v=P.getPointAtLength(k/2);c.set(k,v)}return v},TL=(P)=>P._L??=P.getTotalLength(),setH=(e,h)=>{if(e._h!==h){e._h=h;e.innerHTML=h}};
+function print(P,d,side,sc,op,w){const a=PT(P,d),b=PT(P,d+1),dx=b.x-a.x,dy=b.y-a.y;return`<path d="${FOOT}" opacity="${op.toFixed(2)}" transform="translate(${(a.x-dy*side*w).toFixed(1)},${(a.y+dx*side*w).toFixed(1)}) rotate(${(Math.atan2(dy,dx)*57.3+90).toFixed(1)}) scale(${side*sc},${sc})"/>`}
+// walk: a step every `sd` seconds from t0, n steps (0 = forever, looping), the last two stay when it stops
+function walk(P,t,{t0=0,sd=.4,stride=30,n=0,sc=1,w=10,keep=5,ph=0}){let h='';const L=TL(P),last=Math.floor((t-t0)/sd);
+  for(let i=n&&n<20?0:Math.max(0,last-keep-1);i<=last&&(!n||i<n);i++){const age=t-t0-i*sd,stay=n&&i>=n-2;const op=clamp(age/.1)*(stay?1:1-clamp((age-sd*(keep-2))/(sd*2)));if(op>0)h+=print(P,n?8+i*stride:(ph+i*stride)%L,i%2?1:-1,sc,op,w)}return h}
+function seek(t){const amb=window.AMBIENT??t;const a10=Math.round(amb*10)/10;
+  const mr=1600*ease(seg(t,.5,3.2))*(1-ease(seg(t,11.9,13.1)));$('mc').setAttribute('r',mr);if(PEN.length){inkTo(t<11.9?t-.5:PENT*(1-(t-11.9)/1.0));const v=t>=11.9?'hidden':'visible';if(v!==inkTo.v){inkTo.v=v;document.documentElement.style.setProperty('--vis',v)}};$('top').style.opacity=1-seg(t,12,12.6);
+  for(const[r,w,t0,d]of wipes)r.setAttribute('width',w*seg(t,t0,t0+d));
+  $('fl').style.strokeDashoffset=1-ease(seg(t,.7,1.5));
+  const n=7,sd=.42,k=clamp(Math.floor((t-2.8)/sd),0,n-1),p=PT($('cp'),8+k*30);
+  setH($('wa'),walk($('cp'),t,{t0:2.8,sd,n})+walk($('e1'),a10,{sd:.5,stride:38,sc:.5,w:5,keep:3})+walk($('e2'),a10,{sd:.7,stride:34,sc:.5,w:5,ph:90,keep:2})+walk($('op'),t,{t0:5.8,sd:.17,stride:40,n:99,sc:.85,w:9,keep:7}));
+  $('ban').setAttribute('transform',`translate(${p.x-150},${p.y-24})`);$('ban').style.opacity=seg(t,2.8,3.2);
+  const ko=clamp((t-5.8)/.17*40,0,TL($('op'))),q=PT($('op'),ko);$('ban2').setAttribute('transform',`translate(${q.x+18},${q.y-62})`);$('ban2').style.opacity=seg(t,6,6.4)*(1-seg(q.x,860,960));
+  // a workout that was logged afterwards inks itself in
+  const kr=seg(t,4.4,4.9);$('run').style.opacity=kr*.7;$('g1').style.opacity=$('g2').style.opacity=kr;let h='';const RL=TL($('rp'));for(let i=0;i*26<RL;i++)h+=print($('rp'),i*26,i%2?1:-1,.5,.5*seg(t,4.6+i*.06,4.7+i*.06),5);setH($('wr'),h);
+  // rain falls on the hours it is due
+  let r='';for(let i=0;i<7;i++){const per=1.25+rnd(i)*.9,ph=amb+rnd(i+20)*per,u=ph%per,cyc=Math.floor(ph/per),x=92+rnd(i*7.3+cyc*1.7)*88,gy=1206+rnd(i+cyc*3.1)*26,F=.48;
+    if(u<F){const k=u/F,y=1122+(gy-1122)*k*k,len=4+17*k,xx=x+.2*(gy-y);r+=`<path d="M${(xx+.2*len).toFixed(1)},${(y-len).toFixed(1)}L${xx.toFixed(1)},${y.toFixed(1)}" stroke-width="${(1.2+k*.9).toFixed(2)}" opacity="${Math.min(1,k*4).toFixed(2)}"/>`}
+    else if(u<F+.4){const q=(u-F)/.4,o=((1-q)*.85).toFixed(2),h=Math.sin(q*Math.PI)*5;r+=`<ellipse cx="${x.toFixed(1)}" cy="${gy.toFixed(1)}" rx="${(2+9*q).toFixed(1)}" ry="${(.8+2.2*q).toFixed(1)}" fill="none" stroke-width="1.1" opacity="${o}"/><path d="M${(x-3-6*q).toFixed(1)},${(gy-2-h).toFixed(1)}l-1.5,-2M${(x+3+6*q).toFixed(1)},${(gy-2-h).toFixed(1)}l1.5,-2" stroke-width="1.3" opacity="${o}"/>`}}
+  setH($('rain'),r);
+  $('mm').style.opacity=seg(t,12.8,12.9)*(1-seg(t,14.3,14.8));
+}
+document.fonts.load('10px Alm').then(()=>Promise.all(['Fell','SC'].map(f=>document.fonts.load('italic 10px '+f)))).then(()=>document.fonts.ready).then(()=>{
+  wipe('date',.2,.6);wipe('wx',.5,.8);wipe('h1',1,.9);wipe('h2',1.7,.8);wipe('np',2.4,.9);wipe('runl',4.9,.8);wipe('mm',12.8,1.1);window.seek=seek;window.ready=1;
+  if(Q.has('t'))return seek(+Q.get('t'));if(Q.has('film'))return seek(0);const t0=performance.now();(function f(n){seek(((n-t0)/1000)%LOOP);requestAnimationFrame(f)})(t0)});
+</script>
+<script src=/wizard/guard.js></script><script src=/wizard/presence.js></script><script src=/wizard/trial.js?v=10></script>

@@ -1,0 +1,15 @@
+{
+  "about": "First match wins, top to bottom. words: whole words in the title. unless: a phrase that cancels the match. calendar: a pattern for calendarId (this one means: a calendar named by an address that is not a shared group, so the work account). draw: a small drawing from icons.js inside an arena.",
+  "rules": [
+    { "words": ["gym", "workout", "lift", "lifting"], "place": "arena", "draw": "dumbbell" },
+    { "words": ["boulder", "bouldering", "climb", "climbing", "yoga", "swim"], "place": "arena" },
+    { "words": ["run", "ran", "running", "jog", "hike"], "unless": ["dry run", "test run", "run through", "run-through", "run of show"], "place": "trail" },
+    { "words": ["dinner", "lunch", "brunch", "breakfast", "drinks", "pub"], "place": "tavern" },
+    { "words": ["flight", "train", "airport", "layover"], "unless": ["train model", "train the"], "place": "gate" },
+    { "words": ["errand", "errands", "groceries", "shopping"], "place": "market" },
+    { "calendar": "^[^@]+@(?!group\\.calendar)", "place": "office", "label": "The Office" }
+  ],
+  "otherwise": { "place": "room" },
+  "workshop": "The Workshop",
+  "bed": "Bed"
+}

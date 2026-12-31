@@ -1,0 +1,2 @@
+# Stills at the same moments, the nib reference above, this page below. SHEET=out.png T="..." Q="extra query"
+cd "$(dirname "$0")/../.."; B="http://localhost:8390/dashboard?view=mirror&preview&notrial"; D=live/shots/r4; a=(); for t in ${T:-0.6 1.2 2 3 4 5 6.5 9 12.2 12.6}; do a+=("nib$t=$B&w=nib&film&s=nib&t=$t" "live$t=$B&w=demo&state=sample&t=$t$Q"); done; WAIT=${WAIT:-3500} node shoot.mjs $D "${a[@]}" | grep -v "ms  $"

@@ -165,7 +165,9 @@ app.use(
     setHeaders(res, filePath) {
       // Hot-swapped dashboard files must reflect deploys immediately. Other
       // static assets keep a short cache because they are not hot-swapped.
-      const noStore = filePath.endsWith('.html') || RELEASE_FILES.includes(path.basename(filePath));
+      // Trial pages under /wizard change often, and a stale script on the wall is hard to notice.
+      const noStore = filePath.endsWith('.html') || RELEASE_FILES.includes(path.basename(filePath))
+        || filePath.includes(`${path.sep}wizard${path.sep}`);
       res.set('Cache-Control', noStore ? 'no-store' : 'public, max-age=300');
     },
   }),

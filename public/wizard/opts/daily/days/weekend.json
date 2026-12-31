@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-09", "now": "11:20", "bed": "01:30", "wake": "10:00",
+  "weather": { "temp": 5, "text": "bright", "rainFrom": "17:00", "rainTo": "19:00" },
+  "events": [
+    { "start": "09:00", "end": "09:50", "title": "ran 8 km", "calendar": "health", "done": true },
+    { "start": "12:00", "end": "13:30", "title": "Brunch with a friend", "calendar": "home", "done": false },
+    { "start": "15:00", "end": "16:00", "title": "Errands", "calendar": "home", "done": false },
+    { "start": "19:30", "end": "22:00", "title": "Dinner", "calendar": "home", "done": false }
+  ],
+  "threads": { "running": 2, "finished": ["garden"] },
+  "music": "Harvest Moon, Neil Young",
+  "plan": []
+}

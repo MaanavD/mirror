@@ -32,3 +32,7 @@ pi-agent/sensor_status.py
 public/shots/
 __pycache__/
 *.pyc
+
+# screenshots of the live map show the real calendar, and this repo is public
+public/wizard/opts/live/shots/
+public/wizard/opts/live/myshots/
