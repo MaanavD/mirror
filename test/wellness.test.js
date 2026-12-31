@@ -409,3 +409,17 @@ test('the target bed time comes from the wellness profile and is labeled as a ta
   }
 });
 
+
+test('only today’s partial Eight Sleep duration can be shown while syncing', () => {
+  const now = new Date('2026-08-24T16:00:00Z');
+  const partial = (wake_local, sleep_duration_h = 7.43) => normalizeDayWindow({
+    now, timezone: TZ, wake: { ok: true, incomplete: true, wake_local, sleep_duration_h, sleep_score: 88 },
+  });
+  const current = partial('2026-08-24T08:55:00-07:00');
+  assert.deepEqual(current.pendingNight, { asOf: '2026-08-24T15:55:00.000Z', durationHours: 7.43 });
+  assert.equal(current.wakeAt, null);
+  assert.equal(current.lastNight, null);
+  assert.equal(partial('2026-08-24T08:55:00-07:00', 42).pendingNight.durationHours, null);
+  assert.equal(partial('2026-08-24T10:00:00-07:00').pendingNight, undefined);
+  assert.equal(partial('2026-08-23T08:55:00-07:00').pendingNight, undefined);
+});

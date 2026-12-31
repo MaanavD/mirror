@@ -36,7 +36,7 @@ if (Q.has('notrial')) {
   // The map for the next arrival is always made beforehand, a few milliseconds at a time, so an arrival only has to start the pen.
   let M = null, looked = 0, begun = -1e9, minute = 0, face = null, last = 0, spare = null, job = null, drawn = '';
   // A note about something going on is stamped with this very second. Rounded, or the whole map would be made again every 20 s while it is sunny.
-  const key = (m) => JSON.stringify([m.day, m.phase, m.weather, m.date, m.allDay, m.events.map((e) => [e.id, e.at, e.end, e.title, e.past, e.on]), m.notes.map((q) => ({ ...q, at: Math.floor(q.at / 6e5) })), m.bed, m.lamps?.map((l) => l.id), m.threads, m.linger, m.stale, Math.floor(m.now / 18e5)]);
+  const key = (m) => JSON.stringify([m.day, m.phase, m.weather, m.sleepLine, m.date, m.allDay, m.events.map((e) => [e.id, e.at, e.end, e.title, e.past, e.on]), m.notes.map((q) => ({ ...q, at: Math.floor(q.at / 6e5) })), m.bed, m.lamps?.map((l) => l.id), m.threads, m.linger, m.stale, Math.floor(m.now / 18e5)]);
   const see = () => { M = look(); M.key = key(M); looked = Date.now(); fresh = false; return M; }, dark = () => performance.now() - last > 1500;
   const hang = (m) => { if (svg.firstChild !== m.root) svg.replaceChildren(m.root); map = m; };
   const make = () => { const m = M; job = { key: m.key, it: drawing(document.createElement('div'), m) }; };

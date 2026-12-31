@@ -232,3 +232,14 @@ test('headline: a free evening says nothing',()=>{
  assert.equal(headlineFor(s,t,sched(s,t)).tone,'none');
  s.modules.calendar.stale=true;assert.equal(headlineFor(s,t,sched(s,t)).label,'Calendar');
 });
+
+test('the morning shows provisional duration without inventing a wake or borrowing an average',()=>{
+ const s=state([]),w=s.modules.wellness;
+ w.data={score:91,dayWindow:{pendingNight:{asOf:at(10),durationHours:7.43}}};
+ assert.deepEqual(lastNightFor(s,now),{hours:7.43,asleep:'7h 26m',wakeAt:null,score:null,pending:true});
+ w.data.dayWindow.lastNight={wakeAt:at(10),durationHours:7.5,score:82};
+ assert.equal(lastNightFor(s,now).pending,false);
+ assert.equal(lastNightFor(s,now).score,82);
+ w.stale=true;
+ assert.equal(lastNightFor(s,now),null);
+});

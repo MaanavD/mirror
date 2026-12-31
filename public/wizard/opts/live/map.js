@@ -23,8 +23,11 @@ export function* drawing(root, M) {
   const sub = (h) => { if (!h.h2) return []; const y = two(h.h1).length > 1 ? 518 : 504, full = h.place && /^(leave|in|starting)/.test(h.h2) && h.at - h.now <= 36e5 ? `${h.h2}, ${h.place}` : h.h2, txt = wide(FONT.i(34), full) <= 490 ? full : h.h2; let s = 40; while (s > 26 && wide(FONT.i(s), txt) > 490) s--; return [[62, y, 'i d', s, wrap(txt, 490, s, 1)[0]]]; };
   const withAt = (m) => ({ ...m, at: m.events.find((e) => e.title === m.h1 && !e.past)?.at ?? Infinity });
   const h1rows = (m) => m.h1 ? two(m.h1) : m.allDay.length ? [[62, 416, 'i d', 34, wrap(m.allDay.join(', '), 480, 34, 1)[0]]] : [];
-  T.write(top, [[60, 274, 'sc', 30, M.date]], { when: .1 }); const wx = T.write(top, M.weather ? [[60, 324, 'i d', 34, wrap(M.weather, 490, 34, 1)[0]]] : [], { when: .35 });
-  const rule = T.trace(top, join(cubic([60, 356], [160, 342], [240, 370], [330, 356]), cubic([330, 356], [420, 342], [470, 346], [505, 360])), { stroke: INK, 'stroke-width': 2.2 }, { when: [.5, .6] });
+  // Keep sleep in the header so a crowded corridor can't displace it.
+  const weatherY = M.sleepLine ? 311 : 324, ruleY = M.sleepLine ? 373 : 356;
+  T.write(top, [[60, 274, 'sc', 30, M.date]], { when: .1 }); const wx = T.write(top, M.weather ? [[60, weatherY, 'i d', 34, wrap(M.weather, 490, 34, 1)[0]]] : [], { when: .35 });
+  if (M.sleepLine) T.write(top, [[60, 349, 'i', 30, M.sleepLine]], { when: .5 });
+  const rule = T.trace(top, join(cubic([60, ruleY], [160, ruleY - 14], [240, ruleY + 14], [330, ruleY]), cubic([330, ruleY], [420, ruleY - 14], [470, ruleY - 10], [505, ruleY + 4])), { stroke: INK, 'stroke-width': 2.2 }, { when: [.5, .6] });
   const h1 = T.write(top, h1rows(M), { when: .8 }), h2 = T.write(top, sub(withAt(M)), { when: 1.15 });
   const dot = el('circle', { cx: 512, cy: 264, r: 3.5, fill: DIM }, top); // something above is not fresh
   let voice = '', music = null;
@@ -104,7 +107,7 @@ export function* drawing(root, M) {
   if (!M.dark && (M.bed.lines.length || M.bed.later)) block(bx + (552 - bx >= bx - 24 ? 116 : -bx + 20), BED - 40, 552 - bx >= bx - 24 ? 556 : bx - 116, BED + 50);
   if (!M.dark) { notes.filter((q) => q.kind !== 'rule').forEach(note); notes.filter((q) => q.kind === 'rule').forEach(note);
     yield; const things = [...P.places.map((o) => [o.doorY, () => (o.kind === 'trail' ? trail : o.kind === 'arena' ? court : room)(o)]), ...(shopOpen ? [[P.shop.doorY, () => shop(P.shop)]] : [])].sort((a, b) => a[0] - b[0]); for (const [, f] of things) { f(); yield; }
-    if (lost.length) { const t = [M.weather, ...lost].filter(Boolean).join(', '); wx.put([[60, 324, 'i d', wide(FONT.i(34), t) > 490 ? 27 : 34, wrap(t, 490, wide(FONT.i(34), t) > 490 ? 27 : 34, 1)[0]]]); }
+    if (lost.length) { const t = [M.weather, ...lost].filter(Boolean).join(', '); wx.put([[60, weatherY, 'i d', wide(FONT.i(34), t) > 490 ? 27 : 34, wrap(t, 490, wide(FONT.i(34), t) > 490 ? 27 : 34, 1)[0]]]); }
   }
   // the bed chamber: down the stairs, round, the inner ring, the crescent, the words
   const by = BED, mx = bx - 7, B = layer(root, bx - 112, 1430, 224, 336); if (!M.dark) for (let y = 1446; y < 1548; y += 12) T.pen(B, line(L(y) + 7, y, R(y) - 7, y), 2.6, { ...S(), when: [T.at, .05] }), T.at += .05;
@@ -152,7 +155,7 @@ export function* drawing(root, M) {
   const raw = T.end, f = T.cap(CAP), END = T.end, farewell = layer(root, 280, 910, 520, 100); end.write(farewell, [[540, 980, 'i', 66, 'Mischief managed.', 'middle']], { when: LIFTED - .1, letters: 1 }); farewell.style.visibility = side.style.visibility = X2.style.visibility = 'hidden';
 
   // Live words: the clock, the headline, the song and the thread count follow along; the plan itself waits for the next arrival.
-  function tick(m, amb) { if (face.textContent !== m.clock) face.textContent = m.clock; h1.put(h1rows(m), amb); h2.put(sub(withAt(m)), amb); music.put(song(m), amb); if (quaver) quaver.node.style.display = voice || !m.music ? 'none' : ''; if (shopOpen && m.threads.running + m.threads.waiting) P.shop.line?.put(crew(m), amb); light(m, amb); rule.node.style.display = m.h1 || m.allDay.length || m.weather ? '' : 'none'; dot.style.display = m.stale ? '' : 'none'; if (!M.dark) stand(m.now); live = m; }
+  function tick(m, amb) { if (face.textContent !== m.clock) face.textContent = m.clock; h1.put(h1rows(m), amb); h2.put(sub(withAt(m)), amb); music.put(song(m), amb); if (quaver) quaver.node.style.display = voice || !m.music ? 'none' : ''; if (shopOpen && m.threads.running + m.threads.waiting) P.shop.line?.put(crew(m), amb); light(m, amb); rule.node.style.display = m.h1 || m.allDay.length || m.weather || m.sleepLine ? '' : 'none'; dot.style.display = m.stale ? '' : 'none'; if (!M.dark) stand(m.now); live = m; }
   let hush = false, live = M, reached = Infinity, read = Infinity, shownAt = -1, shut = {}; tick(M);
   const only = (n, k, v) => { if (shut[k] !== v) n.style[k[0] === 'v' ? 'visibility' : 'opacity'] = shut[k] = v; };
   // Moving things follow the clock ten times a second; that is enough for feet and rain.

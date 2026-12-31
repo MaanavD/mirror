@@ -152,8 +152,8 @@ function renderStream(stream, headline, now, sleep) {
     // The morning opens with the night it just came out of.
     if (sleep.phase === 'morning') {
       const li = el('li', `slept${night ? '' : ' missing'}`);
-      li.append(el('p', 'meta', night ? `Last night · woke ${t(night.wakeAt, zone)}` : 'Last night'),
-        el('p', 'title', night?.asleep ? `${night.asleep} asleep` : 'Not recorded'));
+      li.append(el('p', 'meta', night?.pending ? 'Eight Sleep · syncing' : night ? `Last night · woke ${t(night.wakeAt, zone)}` : 'Last night'),
+        el('p', 'title', night?.asleep ? `${night.asleep} asleep${night.pending ? ' so far' : ''}` : night?.pending ? 'Waiting for sleep data' : 'Not recorded'));
       if (Number.isFinite(night?.score)) li.append(el('p', 'sub', `Eight Sleep score ${night.score}`));
       else if (!night) li.append(el('p', 'sub', 'No Eight Sleep session'));
       out.unshift(li);

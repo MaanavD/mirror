@@ -1,6 +1,6 @@
 // What the default dashboard would say right now, in the map's words. All conditions come from the mirror's own models.
 import { fresh, instant, dateKey, timeLabel, allEvents, uvDayFor, sunlightFor, MINUTE } from '/attention.js';
-import { streamFor, headlineFor, skyFor, comfortFor, focusTasks, aheadFor, alarmFor, lastNightFor, durationLabel, cutoffsFor, localInstant } from '/day-model.js';
+import { streamFor, headlineFor, skyFor, comfortFor, focusTasks, aheadFor, alarmFor, lastNightFor, cutoffsFor, localInstant } from '/day-model.js';
 import { sleepSchedule, scheduleFromState, phaseAt } from '/sleep-model.js';
 
 const HOUR = 60 * MINUTE;
@@ -56,7 +56,10 @@ export function moment(state, now, presets) {
     const set = sunlightFor(m.astro, now, zone).find((s) => s.kind === 'sunset'), setAt = instant(m.astro?.data?.sunsetAt), riseAt = instant(m.astro?.data?.sunriseAt);
     if (set && setAt - now <= 2 * HOUR) notes.push({ kind: 'dusk', draw: 'sunset', at: setAt, text: `sunset ${clock(setAt)}` });
     else if (fresh(m.astro, 'astro', now) && riseAt > now && riseAt - now <= 2 * HOUR) notes.push({ kind: 'dusk', draw: 'sunrise', at: riseAt, text: `sunrise ${clock(riseAt)}` }); }
-  if (morning) { const n = lastNightFor(state, now); if (n?.asleep) notes.push({ kind: 'word', at: dawn, text: `slept ${span(n.hours * HOUR)}`, sub: Number.isFinite(n.score) ? `score ${n.score}` : null }); }
+  const night = morning ? lastNightFor(state, now) : null;
+  const metrics = [night?.asleep, Number.isFinite(night?.score) ? `score ${night.score}` : null].filter(Boolean);
+  const sleepLine = night?.pending ? `Eight Sleep · ${night.asleep ? night.asleep + ' so far' : 'syncing'}`
+    : metrics.length ? `Eight Sleep · ${metrics.join(' · ')}` : '';
   // Evening rules: by day only the next one, and only once it is within two hours. From wind-down all of them.
   if (!dark && !morning) for (const r of stream.rows.filter((r) => r.kind === 'cutoff' && (winddown || r.at - now <= 2 * HOUR))) notes.push({ kind: 'rule', draw: { caffeine: 'goblet', skincare: 'potion', magnesium: 'mortar' }[r.id], at: Math.max(r.at, now), time: r.end ? null : clock(r.at), text: r.id === 'caffeine' && r.end ? `caffeine till ${clock(r.end)}` : r.id === 'skincare' ? r.title.replaceAll(' · ', ', ') : r.title.toLowerCase().replaceAll(' · ', ', ') + (r.end ? `, till ${clock(r.end)}` : ''), sub: r.sub?.replaceAll(' · ', ', ') ?? null, subNow: true });
 
@@ -83,6 +86,6 @@ export function moment(state, now, presets) {
   const lamps = heard.length ? heard.map((l) => ({ id: l.entityId, on: l.on, level: l.on ? Math.min(1, Math.max(.04, Number.isFinite(l.brightness) ? l.brightness / 255 : .75)) : 0, rgb: Array.isArray(l.rgb) ? l.rgb : null })) : null;
   const sig = JSON.stringify([day, phase, events.map((e) => [e.id, e.at, e.end, e.title]), notes.map((n) => n.kind)]);
   return { now, zone, day, dawn, phase, dark, sleep, bedAt: bedAt ?? dusk, clock: clock(now), date: new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long', month: 'long', day: 'numeric' }).format(now),
-    weather, h1, h2, remind, place, allDay: dark ? [] : stream.allDay, events, notes, bed, lamps, threads, music, linger, sig, presets,
+    weather, sleepLine, h1, h2, remind, place, allDay: dark ? [] : stream.allDay, events, notes, bed, lamps, threads, music, linger, sig, presets,
     stale: ['calendar', 'weather'].some((k) => m[k]?.data && !fresh(m[k], k, now)) };
 }

@@ -428,6 +428,8 @@ export function normalizeDayWindow({
   }
   const target = sleepTarget(targetBedtime, targetBedtimeSource);
   const wakeUsable = normalizedWake?.usable === true;
+  const hours = normalizedWake?.durationHours;
+  const durationHours = hours > 0 && hours <= MAX_SESSION_HOURS ? hours : null;
   const window = {
     wakeAt: wakeUsable ? normalizedWake.at : null,
     bedtimeAt: null,
@@ -449,17 +451,19 @@ export function normalizeDayWindow({
     lastNight: wakeUsable ? {
       date: normalizedWake.date ?? null,
       wakeAt: normalizedWake.at,
-      durationHours: Number.isFinite(normalizedWake.durationHours)
-        && normalizedWake.durationHours > 0
-        && normalizedWake.durationHours <= MAX_SESSION_HOURS
-        ? Math.round(normalizedWake.durationHours * 10) / 10
-        : null,
+      durationHours,
       score: Number.isFinite(normalizedWake.score) && normalizedWake.score > 0 ? normalizedWake.score : null,
     } : null,
     sleepTargetMinutes: target?.minutes ?? null,
     sleepTargetClock: target?.clock ?? null,
     sleepTargetSource: target?.source ?? 'unavailable',
   };
+  // Presence can still be updating when the mirror lights up. Show progress
+  // separately so neither the daily schedule nor the score uses a partial night.
+  if (normalizedWake?.incomplete && normalizedWake.at && Date.parse(normalizedWake.at) <= now.getTime()
+      && localDateString(new Date(normalizedWake.at), timezone) === localDateString(now, timezone)) {
+    window.pendingNight = { asOf: normalizedWake.at, durationHours };
+  }
   if (!wakeUsable) return window;
 
   const wakeInstant = Date.parse(normalizedWake.at);

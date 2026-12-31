@@ -171,11 +171,13 @@ export function durationLabel(ms) {
 /** Last night's own numbers, only while they're news (the morning after). */
 export function lastNightFor(state, now=Date.now()) {
   const w=state?.modules?.wellness;
-  const night=fresh(w,'wellness',now)?w.data?.dayWindow?.lastNight:null;
+  const window=fresh(w,'wellness',now)?w.data?.dayWindow:null;
+  const night=window?.lastNight ?? window?.pendingNight;
   if(!night)return null;
-  const wake=instant(night.wakeAt);
+  const wake=instant(night.wakeAt ?? night.asOf);
   if(!Number.isFinite(wake)||now-wake>6*60*MINUTE||now<wake)return null;
-  return {hours:night.durationHours,score:night.score,wakeAt:wake,
+  const pending=!window.lastNight;
+  return {hours:night.durationHours,score:pending?null:night.score,wakeAt:pending?null:wake,pending,
     asleep:Number.isFinite(night.durationHours)?durationLabel(night.durationHours*60*MINUTE):null};
 }
 
