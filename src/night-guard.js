@@ -7,7 +7,8 @@ import { sleepSchedule, publicSchedule, SLEEP_DEFAULTS } from '../public/sleep-m
   The Pi's presence loop wakes the backlight for anyone in front of the glass,
   including a 3 AM walk to the bathroom. During the `night` phase this guard
   parks a manual "off" hold on the pi-agent (the same hold the manual API uses,
-  which the presence loop already obeys) until the planned wake time.
+  which the presence loop already obeys, and which also pauses Pi sensing)
+  until the planned wake time.
 
   - It only arms once the panel is already off, so being at the mirror past
     the lock time never blanks it mid-use; walking away does.

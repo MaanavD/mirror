@@ -370,6 +370,11 @@ night, lights, getting up — none of it wakes the glass. Only a manual
 `POST /api/display/manual {"mode":"on"}` releases a night early.
 `/api/state.sleep` and `/healthz` show the current phase.
 
+While the panel is dark for the night (the off hold or the schedule's locked
+window), the Pi's backlight controller stops reading the presence sensor and
+the BH1750 lux sensor, sends no walk-by telemetry, and cannot wake the
+backlight. It starts sensing again at wake or when an off hold is released.
+
 ### Eight Sleep summaries and alarms
 
 Run `python3 scripts/eight_sleep.py login` as the mirror service user.
