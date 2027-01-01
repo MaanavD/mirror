@@ -59,6 +59,40 @@ class ManualOverride(unittest.TestCase):
             self.assertIsNone(agent._active_override())
         self.assertFalse(self.override_file.exists())
 
+    def test_failed_manual_on_does_not_persist_a_hold(self):
+        with patch.object(agent, "apply_brightness"), patch.object(
+            agent,
+            "status",
+            return_value={"on": False, "brightness": 20, "override": None},
+        ):
+            result = agent.manual_control({"mode": "on", "percent": 25, "duration_s": 60})
+        self.assertFalse(result["on"])
+        self.assertFalse(self.override_file.exists())
+        self.assertIsNone(agent._active_override())
+
+    def test_ignored_automatic_write_says_not_ok(self):
+        import json, threading, urllib.request
+        server = agent.Server(("127.0.0.1", 0), agent.H)
+        server.daemon_threads = True
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        hold = {"mode": "off", "expires_at": agent.time.time() + 60}
+        with patch.object(agent, "_active_override", return_value=hold), patch.object(
+            agent, "status", return_value={"on": False, "brightness": 20, "override": hold},
+        ):
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{server.server_address[1]}/display/on",
+                data=b"{}", method="POST",
+                headers={"Authorization": f"Bearer {agent.TOKEN}"},
+            )
+            with urllib.request.urlopen(request, timeout=3) as response:
+                payload = json.loads(response.read())
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["ignored"], "manual_override")
+        self.assertFalse(payload["on"])
+
 
 if __name__ == "__main__":
     unittest.main()

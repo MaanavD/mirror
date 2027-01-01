@@ -147,6 +147,10 @@ def manual_control(payload):
         _clear_override()
         return status()
 
+    if mode == "on" and status().get("on") is not True:
+        _clear_override()
+        return status()
+
     override = {"mode": mode, "expires_at": time.time() + duration}
     if percent is not None:
         override["percent"] = percent
@@ -278,19 +282,34 @@ class H(BaseHTTPRequestHandler):
                 payload = json.loads(self.rfile.read(length) or b"{}")
                 if not isinstance(payload, dict):
                     raise ValueError("JSON object required")
-                return self._send(200, manual_control(payload))
+                try:
+                    return self._send(200, manual_control(payload))
+                except ValueError:
+                    raise
+                except Exception as exc:
+                    _clear_override()
+                    return self._send(200, {"ok": False, **status(), "error": str(exc)})
             if self.path in ("/display/on", "/display/off"):
                 if _active_override():
-                    return self._send(200, {"ok": True, "ignored": "manual_override", **status()})
-                display(self.path.endswith("/on"))
-                return self._send(200, status())
+                    return self._send(200, {"ok": False, "ignored": "manual_override", **status()})
+                want_on = self.path.endswith("/on")
+                try:
+                    display(want_on)
+                except Exception as exc:
+                    return self._send(200, {"ok": False, **status(), "error": str(exc)})
+                result = status()
+                return self._send(200, {"ok": result.get("on") is want_on, **result})
             if self.path == "/display/brightness":
                 if _active_override():
-                    return self._send(200, {"ok": True, "ignored": "manual_override", **status()})
+                    return self._send(200, {"ok": False, "ignored": "manual_override", **status()})
                 length = int(self.headers.get("Content-Length", "0"))
                 payload = json.loads(self.rfile.read(length) or b"{}")
-                apply_brightness(payload.get("percent", DEFAULT_PCT))
-                return self._send(200, status())
+                try:
+                    apply_brightness(payload.get("percent", DEFAULT_PCT))
+                except Exception as exc:
+                    return self._send(200, {"ok": False, **status(), "error": str(exc)})
+                result = status()
+                return self._send(200, {"ok": result.get("on") is True, **result})
             if self.path == "/speak":
                 # {"clip": "<name>"} plays /opt/pi-agent/voice/<name>.mp3
                 length = int(self.headers.get("Content-Length", "0"))

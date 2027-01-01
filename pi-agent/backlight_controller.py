@@ -366,22 +366,44 @@ class Controller:
             return {}
         return post_json(MIRROR_URL, MIRROR_TOKEN, path, payload)
 
+    @staticmethod
+    def _confirmed_on(result: dict, expected: bool, action: str) -> bool:
+        """Reject a reply that was ignored or disagrees with what we asked for."""
+        if not isinstance(result, dict):
+            raise RuntimeError(f"pi-agent returned invalid status for {action}")
+        if result.get("ignored"):
+            raise RuntimeError(f"pi-agent ignored {action} ({result['ignored']})")
+        actual = result.get("on")
+        if not isinstance(actual, bool):
+            raise RuntimeError(f"pi-agent did not report panel state for {action}")
+        if actual is not expected:
+            raise RuntimeError(f"pi-agent reported panel {'on' if actual else 'off'} after {action}")
+        return actual
+
     def _set_hardware(self, on: bool) -> None:
         if on:
-            self._agent("/display/brightness", {"percent": MIN_PERCENT})
-            self._agent("/display/on")
+            self._confirmed_on(
+                self._agent("/display/brightness", {"percent": MIN_PERCENT}),
+                True,
+                "wake brightness",
+            )
+            self._confirmed_on(self._agent("/display/on"), True, "wake")
             with self.lock:
                 self.current_percent = MIN_PERCENT
                 self.display_on = True
         else:
-            self._agent("/display/off")
+            self._confirmed_on(self._agent("/display/off"), False, "sleep")
             with self.lock:
                 self.current_percent = 0
                 self.display_on = False
 
     def _set_brightness(self, percent: int) -> None:
         percent = min(MAX_PERCENT, max(MIN_PERCENT, int(percent)))
-        self._agent("/display/brightness", {"percent": percent})
+        self._confirmed_on(
+            self._agent("/display/brightness", {"percent": percent}),
+            True,
+            "brightness",
+        )
         with self.lock:
             self.current_percent = percent
             self.display_on = True
@@ -391,6 +413,7 @@ class Controller:
             self._set_hardware(on)
         except Exception as exc:
             self._record_error(f"backlight action failed: {exc}")
+            return
         if MIRROR_URL and MIRROR_TOKEN:
             try:
                 result = self._mirror("/api/display/on" if on else "/api/display/off")

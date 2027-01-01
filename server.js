@@ -209,6 +209,7 @@ const server = app.listen(config.port, config.host, () => {
 store.refreshAll('boot').then(() => log.info('initial refresh complete'));
 scheduler.start();
 night.start();
+display.startReconcile();
 if (!config.mock) reminder.start();
 
 // Hermy's ears: after every publish, look for transitions worth speaking
@@ -223,6 +224,7 @@ async function shutdown(signal) {
   scheduler.stop();
   night.stop();
   reminder.stop();
+  display.stop();
   events.closeAll();
   await cache.close();
   server.close(() => process.exit(0));

@@ -163,6 +163,7 @@ export const config = {
     piAgentToken: str('PI_AGENT_TOKEN'),
     // Kept under the 10s global ceiling: a POST /api/display/* must not hang.
     relayTimeoutMs: 5_000,
+    reconcileMs: num('DISPLAY_RECONCILE_MS', 30_000),
   },
 
   // Hard ceiling on every outbound request.

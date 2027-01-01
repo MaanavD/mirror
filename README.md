@@ -301,11 +301,15 @@ curl -fsS -X POST http://HOST:8390/api/display/off \
 
 Response: `{"ok":true,"on":true,"source":"api","relay":"ok"}`. `relay` is `ok`,
 `unreachable` (Pi asleep or offline — soft state still flipped), `disabled` (no
-`PI_AGENT_URL`) or `mock`.
+`PI_AGENT_URL`) or `mock`. `ignored` means a manual hold on the Pi refused the
+write, and `failed` means the panel reported the opposite state; both return the
+panel's real `on` value and leave soft state matching it.
 
 Soft state is what the mirror actually obeys: display off fades the whole
 dashboard to pure black, pushed to every client instantly over SSE. On a two-way
-mirror, black **is** off — the panel relay is a power optimisation on top.
+mirror, black **is** off — the panel relay is a power optimisation on top. The
+server also polls `/display/status` every 30s (`DISPLAY_RECONCILE_MS`) and
+corrects soft state if the panel and dashboard ever disagree.
 
 ### Walk-by lighting
 

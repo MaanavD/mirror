@@ -1,9 +1,11 @@
 """status() must report off when the two backlight halves disagree."""
 import importlib.util, os, sys
+from pathlib import Path
 
 os.environ.setdefault("AGENT_TOKEN", "test")
-sys.path.insert(0, "/home/maanav")
-spec = importlib.util.spec_from_file_location("agent", "/home/maanav/agent.py")
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+spec = importlib.util.spec_from_file_location("agent", HERE / "agent.py")
 a = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(a)
 
