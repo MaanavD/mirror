@@ -30,13 +30,41 @@ export function normalizeSensors(body) {
   };
 }
 
-export function createSensorHandler({ events, state, log = createLogger('sensors') }) {
+async function bedroom(action) {
+  const response = await fetch('http://127.0.0.1:8875/bedroom', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Bedroom-Request': 'home-assistant' },
+    body: JSON.stringify({ action }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error(`Bedroom bridge returned ${response.status}`);
+  return JSON.parse(body).speech;
+}
+
+/** Hue sometimes says a lamp is on and lets it go again within seconds, so look
+    back until nothing had to be sent again. The bridge says '' when it did nothing. */
+export async function requestWalkBy({ ask = bedroom, waitMs = 10_000, tries = 3 } = {}) {
+  let sent = await ask('walkby');
+  for (let i = 0; sent && i < tries; i++) {
+    await new Promise((done) => setTimeout(done, waitMs));
+    sent = await ask('retry');
+  }
+}
+
+export function createSensorHandler({ events, state, onWalkBy, log = createLogger('sensors') }) {
   return (req, res) => {
     const payload = normalizeSensors(req?.body);
+    // Ignore startup, sensor outages, and repeated occupied snapshots.
+    const entered = state.present === false && req.body?.present === true
+      && Date.now() - Date.parse(state.updatedAt) < 10000;
     state.present = payload.present;
     state.lux = payload.lux;
     state.updatedAt = new Date().toISOString();
     events.broadcast('sensors', state);
+    if (entered && onWalkBy) {
+      onWalkBy().catch(error => log.warn(`Walk-by lighting failed: ${error.message}`));
+    }
     log.debug(`present=${String(payload.present)} lux=${String(payload.lux)}`);
     res.json({ ok: true, ...state, clients: events.size });
   };

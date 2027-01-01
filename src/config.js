@@ -1,3 +1,5 @@
+import { homedir } from 'node:os';
+import { parseSleepPlan } from '../public/sleep-model.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -65,12 +67,12 @@ export const config = {
   host: '0.0.0.0',
   mock: flag('MOCK', false),
 
-  lat: num('LAT', 47.6062),
-  lon: num('LON', -122.3321),
+  lat: num('LAT', 37.76),
+  lon: num('LON', -122.43),
   timezone: str('TIMEZONE', 'America/Los_Angeles'),
 
-  homeLat: num('HOME_LAT', 47.6062),
-  homeLon: num('HOME_LON', -122.3321),
+  homeLat: num('HOME_LAT', 37.76),
+  homeLon: num('HOME_LON', -122.43),
 
   google: {
     clientSecretFile: resolvePath('GOOGLE_CLIENT_SECRET_FILE', 'secrets/client_secret.json'),
@@ -86,20 +88,46 @@ export const config = {
 
   ha: {
     url: str('HA_URL', 'http://127.0.0.1:8123').replace(/\/+$/, ''),
-    tokenFile: resolvePath('HA_TOKEN_FILE', '/home/hermes/.hermes/ha_token'),
+    tokenFile: resolvePath('HA_TOKEN_FILE', path.join(homedir(), '.config/smart-mirror/ha_token')),
   },
 
-  nanoleaf: {
-    entities: ['light.shapes_a418', 'light.shapes_dedf'],
+  t3: {
+    // "address token-file" for each T3 Code server whose threads count.
+    servers: list('T3_SERVERS').map((entry) => {
+      const [url, tokenFile] = entry.split(/\s+/);
+      return { url: url.replace(/\/+$/, ''), tokenFile: path.resolve(ROOT, String(tokenFile).replace(/^~(?=\/)/, homedir())) };
+    }),
+    // Threads in these folders are counted, never named.
+    quietRoots: str('T3_QUIET_PROJECTS', '~/work').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean),
+  },
+
+  lights: {
+    entities: ['light.hue_go_1', 'light.hue_iris_1', 'light.bedroom_lamp', 'light.bedroom_lantern'],
   },
 
   wellness: {
     // The wellness profile is the single source of truth for the sleep target
     // (edited by hand; the mirror only reads it). Read per fetch so an edit
     // reaches the glass without restarting the service.
-    profileFile: str('WELLNESS_PROFILE_FILE', '/home/maanav/.hermes/wellness/profile.json'),
+    profileFile: str('WELLNESS_PROFILE_FILE', path.join(homedir(), '.config/smart-mirror/wellness.json')),
     targetBedtime: str('TARGET_BEDTIME', '23:30'),
   },
+
+  // The night (public/sleep-model.js). Bed is the first meeting tomorrow minus
+  // 8.5h, never later than SLEEP_LATEST_BED; the panel locks dark SLEEP_LOCK_GRACE_MIN
+  // after bed until the Eight Sleep alarm, or bed + 8h without one.
+  sleep: {
+    bedtime: parseClockTime(str('SLEEP_LATEST_BED', str('DISPLAY_OFF_TIME', '00:30'))) ?? { hour: 0, minute: 30 },
+    // Dated changes to that bed time: "YYYY-MM-DD:HH:MM,...".
+    plan: parseSleepPlan(str('SLEEP_PLAN')),
+    lockGraceMinutes: num('SLEEP_LOCK_GRACE_MIN', 30),
+    sleepHours: num('SLEEP_HOURS', 8),
+    // SLEEP_GUARD=0 keeps the schedule on the glass but never holds the panel dark.
+    guard: flag('SLEEP_GUARD', true),
+  },
+
+  // The Notion database that holds the year: trips, weddings, goals by month.
+  year: { databaseId: str('NOTION_YEAR_DATABASE_ID') },
 
   countdown: {
     // "label:YYYY-MM-DD,label:YYYY-MM-DD" — expired milestones self-remove.
@@ -127,12 +155,15 @@ export const config = {
 
   display: {
     token: str('DISPLAY_TOKEN'),
+    // VOICE_AUTO=0 mutes the automatic event clips (flight day, readiness).
+    // Explicit false only: a missing key stays enabled, and the manual
+    // POST /api/speak endpoint never consults this flag.
+    voiceAuto: flag('VOICE_AUTO', true),
     piAgentUrl: str('PI_AGENT_URL').replace(/\/+$/, ''),
     piAgentToken: str('PI_AGENT_TOKEN'),
-    offTime: parseClockTime(str('DISPLAY_OFF_TIME', '00:30')) ?? { hour: 0, minute: 30 },
-    onTime: parseClockTime(str('DISPLAY_ON_TIME')),
     // Kept under the 10s global ceiling: a POST /api/display/* must not hang.
     relayTimeoutMs: 5_000,
+    reconcileMs: num('DISPLAY_RECONCILE_MS', 30_000),
   },
 
   // Hard ceiling on every outbound request.

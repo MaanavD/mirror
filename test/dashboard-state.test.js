@@ -13,7 +13,7 @@ test('compact state preserves priorities, notices, freshness and progress withou
     notion: entry({ configured: true, items: [personal], groups: [{ items: [personal] }], completed: [{ id: 'done' }] }),
     workboard: entry({ configured: true, available: true, items: [work, { id: 'other', title: 'Already done', status: 'Done' }], all: [work], completed: [{ id: 'other' }], coverage: { complete: true } }),
     progress: entry({ weekCount: 3, items: [{ title: 'Finished work' }] }),
-    agents: entry({ connected: true, items: [] }),
+    threads: entry({ open: 0, threads: [] }),
   } };
   const original = structuredClone(state);
   const compact = dashboardState(state);
@@ -21,7 +21,7 @@ test('compact state preserves priorities, notices, freshness and progress withou
   assert.deepEqual(visible(compact), visible(state));
   assert.deepEqual(buildAttention(compact, { now }), buildAttention(state, { now }));
   assert.deepEqual(compact.modules.progress, state.modules.progress);
-  assert.deepEqual(compact.modules.agents, state.modules.agents);
+  assert.deepEqual(compact.modules.threads, state.modules.threads);
   assert.equal(compact.modules.workboard.fetchedAt, now);
   assert.equal(compact.modules.workboard.data.all, undefined);
   assert.equal(compact.modules.notion.data.completed, undefined);

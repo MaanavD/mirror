@@ -328,3 +328,20 @@ test('weekly count follows Monday in the configured local timezone', async () =>
     await fsp.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('retiring the work board hides old entries and preserves personal coverage', async () => {
+  const dataDir = await tempDir();
+  try {
+    const ctx = context({ dataDir, notionData: notion([]),
+      workData: workboard([{ id: 'old', title: 'Old work', status: 'Done' }]) });
+    await progressModule.fetch({ ...ctx, now: baselineAt });
+    const out = await progressModule.fetch({ ...ctx, now: baselineAt,
+      getModule: name => name === 'notion' ? ctx.getModule(name) : null });
+    assert.deepEqual(Object.keys(out.coverage.sources), ['notion']);
+    assert.equal(out.baselineDone, 0);
+    assert.equal(out.baselineKnown, true);
+    assert.equal(out.coverage.complete, true);
+  } finally {
+    await fsp.rm(dataDir, { recursive: true, force: true });
+  }
+});

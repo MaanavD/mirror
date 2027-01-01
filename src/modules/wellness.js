@@ -1,59 +1,19 @@
-import { execFile as execFileCallback } from 'node:child_process';
+import { readEightSleep, readRing } from './eight-sleep.js';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { promisify } from 'node:util';
 
-const execFile = promisify(execFileCallback);
-
-export const EIGHT_SLEEP_CLIENT = '/home/hermes/.hermes/scripts/eight_sleep_client.py';
-export const EIGHT_SLEEP_ALARMS = 'https://app-api.8slp.net/v2/users/{uid}/alarms';
-export const EIGHT_SLEEP_ENV_FILE = '/home/hermes/.hermes/.env';
 export const CACHE_TTL_MS = 30 * 60_000;
 export const DEFAULT_SLEEP_HOURS = 8;
 export const DEFAULT_WAKE_DAY_CUTOFF_HOUR = 4;
 // Maanav's standing target bed time; wellness/profile.json overrides it.
 export const DEFAULT_TARGET_BEDTIME = '23:30';
-export const DEFAULT_WELLNESS_PROFILE_FILE = '/home/maanav/.hermes/wellness/profile.json';
+export const DEFAULT_WELLNESS_PROFILE_FILE = join(homedir(), '.config/smart-mirror/wellness.json');
 // A recorded night longer than this is a bad session, not a night of sleep.
 const MAX_SESSION_HOURS = 16;
 
-const ALARM_CLIENT_SCRIPT = `
-import json
-import os
-import sys
-import urllib.request
-
-sys.path.insert(0, os.path.dirname(${JSON.stringify(EIGHT_SLEEP_CLIENT)}))
-from eight_sleep_client import _creds, authenticate
-
-email, password = _creds()
-token, uid = authenticate(email, password)
-url = ${JSON.stringify(EIGHT_SLEEP_ALARMS)}.replace('{uid}', uid)
-request = urllib.request.Request(
-    url,
-    headers={
-        'authorization': f'Bearer {token}',
-        'user-agent': 'okhttp/4.9.3',
-        'accept': 'application/json',
-    },
-    method='GET',
-)
-with urllib.request.urlopen(request, timeout=10) as response:
-    sys.stdout.write(response.read().decode())
-`;
-
-let pythonRunner = (file, args, options) => execFile(file, args, options);
 let cached = null;
 let cachedAt = 0;
-
-/** Replace the subprocess runner in tests, returning a restore function. */
-export function setPythonRunner(runner) {
-  if (typeof runner !== 'function') throw new TypeError('python runner must be a function');
-  const previous = pythonRunner;
-  pythonRunner = runner;
-  return () => {
-    pythonRunner = previous;
-  };
-}
 
 export function clearWellnessCache() {
   cached = null;
@@ -73,60 +33,6 @@ function finite(...values) {
 function rounded(...values) {
   const number = finite(...values);
   return number === null ? null : Math.round(number);
-}
-
-function parseJsonOutput(result) {
-  const stdout = typeof result === 'string' ? result : result?.stdout;
-  if (typeof stdout !== 'string') throw new Error('Eight Sleep command returned no stdout');
-  const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
-  if (!lines.length) throw new Error('Eight Sleep command returned empty stdout');
-  try {
-    return JSON.parse(lines.at(-1));
-  } catch {
-    throw new Error('Eight Sleep command returned invalid JSON');
-  }
-}
-
-function filteredEightSleepEnv(envFile = EIGHT_SLEEP_ENV_FILE) {
-  const values = {};
-  try {
-    const source = readFileSync(envFile, 'utf8');
-    for (const line of source.split(/\r?\n/)) {
-      const match = /^\s*(EIGHT_SLEEP_EMAIL|EIGHT_SLEEP_PASSWORD)\s*=\s*(.*?)\s*$/.exec(line);
-      if (!match) continue;
-      let value = match[2];
-      if (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))) {
-        value = value.slice(1, -1);
-      }
-      if (value) values[match[1]] = value;
-    }
-  } catch {
-    // The service may use process-level credentials; absence of this optional
-    // file is handled by the Eight Sleep client and logged without secrets.
-  }
-  return values;
-}
-
-function childEnv({ timezone, envFile = EIGHT_SLEEP_ENV_FILE } = {}) {
-  const env = {
-    ...process.env,
-    EIGHT_SLEEP_TZ: timezone ?? process.env.EIGHT_SLEEP_TZ ?? 'America/Los_Angeles',
-  };
-  // Do not replace explicit process credentials. Only add the two narrowly
-  // scoped keys the client needs when the service omitted them.
-  for (const [key, value] of Object.entries(filteredEightSleepEnv(envFile))) {
-    if (!String(env[key] ?? '').trim()) env[key] = value;
-  }
-  return env;
-}
-
-async function runJson(args, { timezone, timeoutMs = 10_000, envFile = EIGHT_SLEEP_ENV_FILE } = {}) {
-  const result = await pythonRunner('python3', args, {
-    timeout: timeoutMs,
-    maxBuffer: 2 * 1024 * 1024,
-    env: childEnv({ timezone, envFile }),
-  });
-  return parseJsonOutput(result);
 }
 
 function assertOk(payload, label) {
@@ -275,6 +181,11 @@ export function nextAlarm(payload, { now = new Date(), timezone = 'America/Los_A
 }
 
 export function nextAlarmDetails(payload, { now = new Date(), timezone = 'America/Los_Angeles' } = {}) {
+  if (payload && Object.hasOwn(payload, 'ringAt')) {
+    if (!payload.ringAt) return null;
+    const at = new Date(payload.ringAt);
+    return { at, date: localDateString(at, timezone), ...localTimeParts(at, timezone) };
+  }
   const current = localTimeParts(now, timezone);
   if (!current) return null;
   const currentMinutes = current.hour * 60 + current.minute;
@@ -426,6 +337,8 @@ export function normalizeDayWindow({
   }
   const target = sleepTarget(targetBedtime, targetBedtimeSource);
   const wakeUsable = normalizedWake?.usable === true;
+  const hours = normalizedWake?.durationHours;
+  const durationHours = hours > 0 && hours <= MAX_SESSION_HOURS ? hours : null;
   const window = {
     wakeAt: wakeUsable ? normalizedWake.at : null,
     bedtimeAt: null,
@@ -447,17 +360,19 @@ export function normalizeDayWindow({
     lastNight: wakeUsable ? {
       date: normalizedWake.date ?? null,
       wakeAt: normalizedWake.at,
-      durationHours: Number.isFinite(normalizedWake.durationHours)
-        && normalizedWake.durationHours > 0
-        && normalizedWake.durationHours <= MAX_SESSION_HOURS
-        ? Math.round(normalizedWake.durationHours * 10) / 10
-        : null,
+      durationHours,
       score: Number.isFinite(normalizedWake.score) && normalizedWake.score > 0 ? normalizedWake.score : null,
     } : null,
     sleepTargetMinutes: target?.minutes ?? null,
     sleepTargetClock: target?.clock ?? null,
     sleepTargetSource: target?.source ?? 'unavailable',
   };
+  // Presence can still be updating when the mirror lights up. Show progress
+  // separately so neither the daily schedule nor the score uses a partial night.
+  if (normalizedWake?.incomplete && normalizedWake.at && Date.parse(normalizedWake.at) <= now.getTime()
+      && localDateString(new Date(normalizedWake.at), timezone) === localDateString(now, timezone)) {
+    window.pendingNight = { asOf: normalizedWake.at, durationHours };
+  }
   if (!wakeUsable) return window;
 
   const wakeInstant = Date.parse(normalizedWake.at);
@@ -535,6 +450,7 @@ export function emotionFor({ score, hrv, calendarEvents = null, weather = null }
 export function shapeWellness({
   readiness = null,
   alarm = null,
+  alarmAt = null,
   calendar = null,
   weather = null,
   dayWindow = null,
@@ -554,7 +470,7 @@ export function shapeWellness({
     weather,
   });
   // Plain words on glass: "SLEEP 88" reads instantly, "READY 88" needed a
-  // manual (Maanav, Aug 24). Score is the Eight Sleep sleep-quality score.
+  // manual (Maanav, Aug 24). The native score is Eight Sleep’s sleep fitness score.
   const parts = [];
   if (normalized.hrv !== null) parts.push(`HRV ${normalized.hrv}`);
   if (normalized.score !== null) parts.push(`SLEEP ${normalized.score}`);
@@ -565,38 +481,28 @@ export function shapeWellness({
     hrv: normalized.hrv,
     nights: normalized.nights ?? null,
     alarm: alarm || null,
+    alarmAt: alarmAt || null,
     subline: parts.join(' · '),
     dayWindow,
   };
 }
 
-async function fetchLive({ config, now, getModule, log }) {
+async function fetchLive({ config, now, getModule, log, readSleep = readEightSleep, readAlarm = readRing }) {
   const timezone = config?.timezone ?? 'America/Los_Angeles';
-  const timeoutMs = config?.fetchTimeoutMs ?? 10_000;
-  const envFile = config?.eightSleepEnvFile ?? EIGHT_SLEEP_ENV_FILE;
-  const [readinessResult, wakeResult, alarmsResult] = await Promise.allSettled([
-    runJson([EIGHT_SLEEP_CLIENT, 'readiness'], { timezone, timeoutMs, envFile }),
-    runJson([EIGHT_SLEEP_CLIENT, 'wake'], { timezone, timeoutMs, envFile }),
-    runJson(['-c', ALARM_CLIENT_SCRIPT], { timezone, timeoutMs, envFile }),
-  ]);
-  const readiness = readinessResult.status === 'fulfilled' ? readinessResult.value : null;
-  const wake = wakeResult.status === 'fulfilled' ? wakeResult.value : null;
-  const alarms = alarmsResult.status === 'fulfilled' ? alarmsResult.value : null;
-  const successful = [readiness, wake, alarms].filter((payload) => payload && payload.ok !== false);
-  if (!successful.length) {
-    const firstError = [readinessResult, wakeResult, alarmsResult]
-      .find((result) => result.status === 'rejected')?.reason;
-    throw new Error(`Eight Sleep unavailable: ${firstError?.message ?? 'all commands failed'}`);
+  const [sleep, ring] = await Promise.allSettled([readSleep('sleep', config), readAlarm(config, now)]);
+  if (sleep.status === 'rejected' || !sleep.value?.wake) {
+    throw new Error('Eight Sleep unavailable', { cause: sleep.reason });
   }
-  for (const [label, result] of [['readiness', readinessResult], ['wake', wakeResult], ['alarm', alarmsResult]]) {
-    if (result.status === 'rejected') log?.warn?.(`Eight Sleep ${label} fetch failed: ${result.reason?.message ?? result.reason}`);
-  }
+  const { readiness, wake } = sleep.value;
+  if (ring.status === 'rejected') log?.warn?.('Eight Sleep alarm unavailable');
+  const alarms = ring.status === 'fulfilled' ? { ringAt: ring.value } : null;
   const normalizedReadiness = readiness
     ? (() => {
       try { return normalizeReadiness(readiness); } catch { return null; }
     })()
     : null;
-  const alarm = alarms ? nextAlarm(alarms, { now, timezone }) : null;
+  const alarmDetails = alarms ? nextAlarmDetails(alarms, { now, timezone }) : null;
+  const alarm = alarmDetails ? formatAlarmTime(alarmDetails) : null;
   // The wellness profile owns the target bed time; the service config and the
   // built-in default are honest fallbacks and are labeled as such.
   const profileTarget = readTargetBedtime(config?.wellness?.profileFile ?? DEFAULT_WELLNESS_PROFILE_FILE);
@@ -615,18 +521,11 @@ async function fetchLive({ config, now, getModule, log }) {
   return shapeWellness({
     readiness: normalizedReadiness,
     alarm,
+    alarmAt: alarmDetails?.at?.toISOString() ?? null,
     dayWindow,
     calendar: getModule?.('calendar'),
     weather: getModule?.('weather'),
   });
-}
-
-export function setAlarm() {
-  if (process.env.ENABLE_EIGHTSLEEP_WRITE !== '1') {
-    throw new Error('Eight Sleep alarm writes require ENABLE_EIGHTSLEEP_WRITE=1');
-  }
-  // Deliberately inert until a write endpoint is validated; UI never calls this.
-  return { ok: false, implemented: false };
 }
 
 export const wellnessModule = {

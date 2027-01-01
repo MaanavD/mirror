@@ -13,6 +13,7 @@ import math
 import os
 import re
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -29,6 +30,7 @@ MIRROR_TOKEN = os.environ.get("MIRROR_DISPLAY_TOKEN", "")
 PRESENCE_GPIO = int(os.environ.get("PRESENCE_GPIO", "23"))
 I2C_DEVICE = os.environ.get("BH1750_DEVICE", "/dev/i2c-1")
 I2C_ADDRESS = int(os.environ.get("BH1750_ADDRESS", "0x23"), 0)
+LIGHT_RETRY_SECONDS = 60.0
 
 POLL_SECONDS = max(0.25, float(os.environ.get("CONTROLLER_POLL_SECONDS", "0.25")))
 MANUAL_OVERRIDE_POLL_SECONDS = 1.0
@@ -58,6 +60,13 @@ def fallback_brightness(now=None):
 
 
 PRESENCE_SOURCE = os.environ.get("PRESENCE_SOURCE", "ld2410")[:40] or "ld2410"
+
+# pi-agent can wedge without exiting: the port stays open, the process stays
+# alive, and systemd sees a healthy unit while every write times out. Only a
+# caller can notice that, so the controller restarts it after this much
+# continuous silence, at most once per interval.
+AGENT_UNREACHABLE_SECONDS = max(30.0, float(os.environ.get("AGENT_UNREACHABLE_SECONDS", "120")))
+AGENT_RESTART_MIN_INTERVAL_SECONDS = max(60.0, float(os.environ.get("AGENT_RESTART_MIN_INTERVAL_SECONDS", "900")))
 
 # Calibrated for a mirror backlight: low room light stays dim; bright rooms get
 # more panel headroom. The points are a calibration knob, not a claimed lux law.
@@ -138,6 +147,18 @@ def sleep_window(entry: object) -> tuple[datetime, datetime] | None:
     return bedtime, wake
 
 
+def agent_recovery_due(unreachable_for: float, since_last_restart: float,
+                       threshold: float = AGENT_UNREACHABLE_SECONDS,
+                       interval: float = AGENT_RESTART_MIN_INTERVAL_SECONDS) -> bool:
+    """True when pi-agent has been silent long enough to count as wedged.
+
+    A crashed agent exits and systemd restarts it. A wedged one holds the port
+    and answers nothing, so nothing but a caller's timeout can tell the
+    difference; this is that caller deciding.
+    """
+    return unreachable_for >= threshold and since_last_restart >= interval
+
+
 def sleep_lock_active(entry: object, now: datetime | None = None) -> bool:
     interval = sleep_window(entry)
     if interval is None:
@@ -147,6 +168,36 @@ def sleep_lock_active(entry: object, now: datetime | None = None) -> bool:
         now = now.astimezone()
     bedtime, wake = interval
     return bedtime <= now < wake
+
+
+def schedule_lock_active(entry: object, now: datetime | None = None) -> bool:
+    """True while the dashboard's night schedule owns the dark hours."""
+    if not isinstance(entry, dict) or entry.get("locked") is not True:
+        return False
+    wake = parse_iso(entry.get("wakeAt"))
+    if wake is None:
+        return False
+    now = now or datetime.now().astimezone()
+    if now.tzinfo is None:
+        now = now.astimezone()
+    return now < wake
+
+
+def sensing_paused(override: object, display_on: bool, sleep_locked: bool,
+                   schedule_locked: bool) -> bool:
+    """Dark hours are not for sensing: stay quiet until the panel is due back.
+
+    A manual "off" hold (the night lock or a person's switch) is authoritative
+    immediately. During a scheduled dark window the controller only pauses once
+    the panel has actually gone dark, so someone still using the mirror past
+    bedtime is not interrupted by a sensor pause.
+    """
+    mode = override.get("mode") if isinstance(override, dict) else None
+    if mode == "off":
+        return True
+    if display_on:
+        return False
+    return bool(sleep_locked or schedule_locked)
 
 
 def in_quiet_hours(now: datetime | None = None) -> bool:
@@ -214,6 +265,7 @@ class Controller:
         self.sensor = None
         self.present = None
         self.lux = None
+        self.next_light_probe = 0.0
         self.current_percent = 0
         self.target_percent = fallback_brightness()
         self.display_on = False
@@ -222,9 +274,11 @@ class Controller:
         self.lighting_thread = None
         self.last_lighting_poll = None
         self.sleep_entry = None
+        self.sleep_schedule = None
         self.sleep_thread = None
         self.last_sleep_poll = None
         self.last_sleep_lock = None
+        self.resting = False
         self.brightness_source = "daylight"
         self.fade_key = None
         self.fade_started_at = 0.0
@@ -233,12 +287,15 @@ class Controller:
         self.last_presence_push = 0.0
         self.last_sensor_push = 0.0
         self.sensor_push_thread = None
+        self.clear_pending = False
         self.last_light_error_at = 0.0
         self.last_light_report_at = 0.0
         self.last_action_error_at = 0.0
         self.last_error = None
         self.manual_override = None
         self.last_override_poll = None
+        self.agent_unreachable_since = None
+        self.last_agent_restart = 0.0
 
     def snapshot(self) -> dict:
         with self.lock:
@@ -308,30 +365,78 @@ class Controller:
                         self.current_percent = int(brightness)
                     elif not on:
                         self.current_percent = 0
+                self.agent_unreachable_since = None
         except Exception as exc:
+            with self.lock:
+                if self.agent_unreachable_since is None:
+                    self.agent_unreachable_since = time.monotonic()
             self._record_error(f"backlight status failed: {exc}")
+
+    def _recover_agent(self) -> None:
+        """Restart a pi-agent that is up but deaf. See agent_recovery_due."""
+        now = time.monotonic()
+        with self.lock:
+            since = self.agent_unreachable_since
+            unreachable_for = now - since if since is not None else 0.0
+            since_last_restart = now - self.last_agent_restart
+            due = agent_recovery_due(unreachable_for, since_last_restart)
+            if due:
+                self.last_agent_restart = now
+                self.agent_unreachable_since = None
+        if not due:
+            return
+        log(f"pi-agent unresponsive for {unreachable_for:.0f}s; restarting it")
+        try:
+            subprocess.run(["systemctl", "restart", "pi-agent"], check=False, timeout=30)
+        except (OSError, subprocess.SubprocessError) as exc:
+            self._record_error(f"pi-agent restart failed: {exc}")
+            with self.lock:
+                # Do not hammer systemd; wait out the interval before trying again.
+                self.last_agent_restart = time.monotonic()
 
     def _mirror(self, path: str, payload: dict | None = None) -> dict:
         if not MIRROR_URL or not MIRROR_TOKEN:
             return {}
         return post_json(MIRROR_URL, MIRROR_TOKEN, path, payload)
 
+    @staticmethod
+    def _confirmed_on(result: dict, expected: bool, action: str) -> bool:
+        """Reject a reply that was ignored or disagrees with what we asked for."""
+        if not isinstance(result, dict):
+            raise RuntimeError(f"pi-agent returned invalid status for {action}")
+        if result.get("ignored"):
+            raise RuntimeError(f"pi-agent ignored {action} ({result['ignored']})")
+        actual = result.get("on")
+        if not isinstance(actual, bool):
+            raise RuntimeError(f"pi-agent did not report panel state for {action}")
+        if actual is not expected:
+            raise RuntimeError(f"pi-agent reported panel {'on' if actual else 'off'} after {action}")
+        return actual
+
     def _set_hardware(self, on: bool) -> None:
         if on:
-            self._agent("/display/brightness", {"percent": MIN_PERCENT})
-            self._agent("/display/on")
+            self._confirmed_on(
+                self._agent("/display/brightness", {"percent": MIN_PERCENT}),
+                True,
+                "wake brightness",
+            )
+            self._confirmed_on(self._agent("/display/on"), True, "wake")
             with self.lock:
                 self.current_percent = MIN_PERCENT
                 self.display_on = True
         else:
-            self._agent("/display/off")
+            self._confirmed_on(self._agent("/display/off"), False, "sleep")
             with self.lock:
                 self.current_percent = 0
                 self.display_on = False
 
     def _set_brightness(self, percent: int) -> None:
         percent = min(MAX_PERCENT, max(MIN_PERCENT, int(percent)))
-        self._agent("/display/brightness", {"percent": percent})
+        self._confirmed_on(
+            self._agent("/display/brightness", {"percent": percent}),
+            True,
+            "brightness",
+        )
         with self.lock:
             self.current_percent = percent
             self.display_on = True
@@ -341,6 +446,7 @@ class Controller:
             self._set_hardware(on)
         except Exception as exc:
             self._record_error(f"backlight action failed: {exc}")
+            return
         if MIRROR_URL and MIRROR_TOKEN:
             try:
                 result = self._mirror("/api/display/on" if on else "/api/display/off")
@@ -371,17 +477,50 @@ class Controller:
         def push() -> None:
             try:
                 self._mirror("/api/sensors", payload)
+                # Keep optional network calls off the radar polling loop.
+                with self.lock:
+                    still_present = self.present and payload["present"]
+                if still_present and time.monotonic() - self.last_presence_push >= PRESENCE_REFRESH_SECONDS:
+                    self._push_presence()
             except Exception as exc:
                 self._record_error(f"dashboard sensor telemetry failed: {exc}")
             finally:
+                retry_clear = False
                 with self.lock:
                     self.sensor_push_thread = None
+                    if self.clear_pending:
+                        self.clear_pending = False
+                        retry_clear = self.resting
+                if retry_clear:
+                    self._push_sensor_snapshot()
 
         with self.lock:
             if self.sensor_push_thread is not None and self.sensor_push_thread.is_alive():
+                if self.resting:
+                    self.clear_pending = True
                 return
             self.sensor_push_thread = threading.Thread(target=push, name="sensor-telemetry", daemon=True)
             self.sensor_push_thread.start()
+
+    def _sample_lux(self, now: float) -> float | None:
+        if now < self.next_light_probe:
+            return None
+        try:
+            lux = read_bh1750()
+        except Exception as exc:
+            self.next_light_probe = now + LIGHT_RETRY_SECONDS
+            with self.lock:
+                self.lux = None
+            self._record_error(f"BH1750 read failed ({I2C_DEVICE}@0x{I2C_ADDRESS:02x}): {exc}", light=True)
+            return None
+        with self.lock:
+            previous_lux = self.lux
+            self.lux = lux
+            self.last_error = None
+        if previous_lux is None or now - self.last_light_report_at >= 60:
+            log(f"BH1750 0x{I2C_ADDRESS:02x}: {lux:.1f} lux")
+            self.last_light_report_at = now
+        return lux
 
     def _read_presence(self) -> bool | None:
         if PRESENCE_SOURCE == 'camera':
@@ -440,12 +579,17 @@ class Controller:
                     wellness = state.get("modules", {}).get("wellness") if isinstance(state, dict) else None
                     if not isinstance(wellness, dict) or wellness.get("stale") is True:
                         wellness = None
+                    schedule = state.get("sleep") if isinstance(state, dict) else None
+                    if not isinstance(schedule, dict):
+                        schedule = None
                     with self.lock:
                         self.sleep_entry = wellness
+                        self.sleep_schedule = schedule
                 except (OSError, ValueError, TypeError, AttributeError):
                     # Fail open when the dashboard data is stale or unreachable.
                     with self.lock:
                         self.sleep_entry = None
+                        self.sleep_schedule = None
                 finally:
                     with self.lock:
                         self.sleep_thread = None
@@ -457,6 +601,41 @@ class Controller:
         with self.lock:
             entry = self.sleep_entry
         return sleep_lock_active(entry)
+
+    def _schedule_locked(self) -> bool:
+        with self.lock:
+            entry = self.sleep_schedule
+        return schedule_lock_active(entry)
+
+    def _sensing_paused(self) -> bool:
+        with self.lock:
+            override = self.manual_override
+            display_on = self.display_on
+        return sensing_paused(override, display_on, self._sleep_locked(), self._schedule_locked())
+
+    def _enter_rest(self, now: float) -> None:
+        if self.resting:
+            return
+        self.resting = True
+        self._log_rest(True)
+        with self.lock:
+            self.present = None
+            self.lux = None
+            self.last_presence_at = None
+            self.fade_key = None
+            self.display_on = False
+            self.current_percent = 0
+        self.last_sensor_push = now
+        self._push_sensor_snapshot()
+
+    def _leave_rest(self) -> None:
+        if not self.resting:
+            return
+        self.resting = False
+        self._log_rest(False)
+
+    def _log_rest(self, paused: bool) -> None:
+        log("sensing paused for the dark hours" if paused else "sensing resumed")
 
     def _brightness_target(self, lux: float | None) -> int:
         if lux is not None:
@@ -537,50 +716,38 @@ class Controller:
         while not self.stop.is_set():
             now = time.monotonic()
             try:
-                self._refresh_lighting(now)
+                self._refresh_manual_override(now)
                 self._refresh_sleep_state(now)
-                present = self._read_presence()
-                with self.lock:
-                    previous = self.present
-                    self.present = present
-                if previous is not present:
-                    label = 'unavailable' if present is None else 'present' if present else 'clear'
-                    log(f"presence source={PRESENCE_SOURCE}: {label}")
-                if present:
-                    self.last_presence_at = now
-                elif present is False and previous is True:
-                    log("presence cleared; waiting for absence timeout")
-
-                try:
-                    lux = read_bh1750()
+                self._recover_agent()
+                if self._sensing_paused():
+                    self._enter_rest(now)
+                else:
+                    self._leave_rest()
+                    self._refresh_lighting(now)
+                    present = self._read_presence()
                     with self.lock:
-                        previous_lux = self.lux
-                        self.lux = lux
-                        self.last_error = None
-                    if previous_lux is None or now - self.last_light_report_at >= 60:
-                        log(f"BH1750 0x{I2C_ADDRESS:02x}: {lux:.1f} lux")
-                        self.last_light_report_at = now
-                except Exception as exc:
-                    self._record_error(f"BH1750 read failed ({I2C_DEVICE}@0x{I2C_ADDRESS:02x}): {exc}", light=True)
-                    lux = None
-                    with self.lock:
-                        self.lux = None
+                        previous = self.present
+                        self.present = present
+                    if previous is not present:
+                        label = 'unavailable' if present is None else 'present' if present else 'clear'
+                        log(f"presence source={PRESENCE_SOURCE}: {label}")
+                    if present:
+                        self.last_presence_at = now
+                    elif present is False and previous is True:
+                        log("presence cleared; waiting for absence timeout")
 
-                if now - self.last_sensor_push >= SENSOR_PUSH_SECONDS:
-                    self.last_sensor_push = now
-                    self._push_sensor_snapshot()
+                    lux = self._sample_lux(now)
 
-                self._refresh_manual_override(time.monotonic())
-                with self.lock:
-                    manual_override = self.manual_override
-                if manual_override is None:
-                    target = self._brightness_target(lux)
                     with self.lock:
-                        self.target_percent = target
-                    self._update_display(time.monotonic(), present is True, target)
-                # Keep the dashboard's optional presence cue after hardware wake.
-                if present and now - self.last_presence_push >= PRESENCE_REFRESH_SECONDS:
-                    self._push_presence()
+                        manual_override = self.manual_override
+                    if manual_override is None:
+                        target = self._brightness_target(lux)
+                        with self.lock:
+                            self.target_percent = target
+                        self._update_display(time.monotonic(), present is True, target)
+                    if now - self.last_sensor_push >= SENSOR_PUSH_SECONDS:
+                        self.last_sensor_push = now
+                        self._push_sensor_snapshot()
             except Exception as exc:
                 self._record_error(f"controller loop failed: {exc}")
             self.stop.wait(POLL_SECONDS)
@@ -602,6 +769,20 @@ def self_test() -> None:
     assert in_quiet_hours(datetime(2026, 9, 5, 23, 0).astimezone())
     assert in_quiet_hours(datetime(2026, 9, 5, 4, 59).astimezone())
     assert not in_quiet_hours(datetime(2026, 9, 5, 12, 0).astimezone())
+    now = datetime(2026, 9, 5, 3, 0).astimezone()
+    assert schedule_lock_active({'locked': True, 'wakeAt': (now + timedelta(hours=1)).isoformat()}, now)
+    assert not schedule_lock_active({'locked': True, 'wakeAt': now.isoformat()}, now)
+    assert not schedule_lock_active({'locked': False, 'wakeAt': (now + timedelta(hours=1)).isoformat()}, now)
+    assert sensing_paused({'mode': 'off'}, False, False, False)
+    assert sensing_paused(None, False, False, True)
+    assert not sensing_paused(None, True, False, True)
+    assert not sensing_paused(None, False, False, False)
+    # A wedged agent: silent past the threshold, but never more than one restart
+    # per interval.
+    assert agent_recovery_due(AGENT_UNREACHABLE_SECONDS + 1, AGENT_RESTART_MIN_INTERVAL_SECONDS + 1)
+    assert not agent_recovery_due(AGENT_UNREACHABLE_SECONDS - 1, 10_000)
+    assert not agent_recovery_due(10_000, AGENT_RESTART_MIN_INTERVAL_SECONDS - 1)
+    assert not agent_recovery_due(0, 10_000)
     print("backlight_controller self-test ok")
 
 

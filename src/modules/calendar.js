@@ -42,6 +42,7 @@ export function normalizeEvent(item, timeZone) {
     calendarId: item.calendarId ?? null,
     location: String(item.location ?? '').trim() || null,
     busy: item.transparency !== 'transparent',
+    optional: item.attendees?.some((a) => a.self && a.optional) === true,
   };
 }
 
@@ -111,7 +112,7 @@ export function shapeAgenda(items, { now = new Date(), timeZone = 'UTC', calenda
     // remain capped and retain their existing shape.
     events: events.filter(e => inWindow(e,startOfLocalDay(now,timeZone,-1).getTime(),t2)).sort(byStart).map(e => ({
       id:e.id, title:e.title, allDay:e.allDay, start:e.start, end:e.end,
-      calendarId:e.calendarId, location:e.location, busy:e.busy,
+      calendarId:e.calendarId, location:e.location, busy:e.busy, optional:e.optional,
     })),
   };
 }

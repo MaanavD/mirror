@@ -1,0 +1,15 @@
+// Writes state.sample.json: one invented, busy day. Nothing in it is real.
+import { writeFileSync } from 'node:fs';
+const at = (h, m = 0) => new Date(Date.UTC(2027, 2, 9, h + 8, m)).toISOString(), M = (data) => ({ data, stale: false, fetchedAt: 0 }), work = 'someone@example.com';
+const ev = (id, title, h, m, min, calendarId = 'primary', location = null) => ({ id, title, allDay: false, busy: true, optional: false, start: at(h, m), end: new Date(Date.parse(at(h, m)) + min * 6e4).toISOString(), calendarId, location });
+const events = [ev('a', 'Morning run', 8, 0, 40), ev('b', 'Standup', 10, 0, 15, work), ev('c', 'Launch planning', 10, 15, 45, work, 'Room 4'), ev('d', 'Lunch with a friend', 12, 30, 60, 'primary', 'The Corner Table, 12 Long Street'),
+  ev('e', 'Design review', 15, 30, 45, work, 'Room 2'), ev('f', 'Dry run of the autumn demo', 16, 15, 30, work), ev('g', 'Bouldering', 18, 30, 90), ev('h', 'Pick up the parcel', 20, 30, 20), ev('t', 'Weekly planning', 34, 0, 30, work)];
+writeFileSync(new URL('state.sample.json', import.meta.url), JSON.stringify({ sampleNow: at(14, 10), display: { on: true }, modules: {
+  calendar: M({ configured: true, coverageComplete: true, timeZone: 'America/Los_Angeles', events }),
+  weather: M({ current: { temp: 12, code: 2, text: 'partly cloudy' }, today: { hi: 14, lo: 7 }, tomorrow: { hi: 13, lo: 8, code: 61, text: 'light rain' }, hours: Array.from({ length: 12 }, (_, i) => ({ at: at(8 + i * 2), temp: 12, code: [2, 2, 3, 3, 3, 61, 61, 3, 3, 3, 3, 3][i] })) }),
+  astro: M({ sunriseAt: at(6, 30), sunsetAt: at(18, 9), uvHours: Array.from({ length: 24 }, (_, h) => ({ at: at(h), uv: Math.max(0, 5 - Math.abs(h - 13) * 1.1) })) }),
+  notion: M({ configured: true, items: [{ id: '1', title: 'Book the dentist', due: '2027-03-09' }, { id: '2', title: 'Fix the bicycle light', status: 'In progress' }, { id: '3', title: 'Return the library books' }] }),
+  countdown: M({ items: [] }), year: M({ plans: [{ title: 'Weekend by the lake', from: '2027-03-20', to: '2027-03-22' }] }), alarm: M({ known: true, at: at(32), echo: at(32), bed: null, alone: false, lampsAt: at(31, 45) }),
+  lights: M({ lights: [{ entityId: 'light.hue_go_1', name: 'Go', on: true, brightness: 255, rgb: null }, { entityId: 'light.hue_iris_1', name: 'Iris', on: true, brightness: 150, rgb: [90, 130, 255] }, { entityId: 'light.bedroom_lamp', name: 'Lamp', on: true, brightness: 45, rgb: null }, { entityId: 'light.bedroom_lantern', name: 'Lantern', on: false, brightness: 0, rgb: null }] }),
+  wellness: M({ dayWindow: { lastNight: { wakeAt: at(7, 40), durationHours: 7.4, score: 84 } } }), threads: M({ open: 9, threads: [{ title: 'Garden plan', state: 'waiting', work: false, since: at(14) }, { title: 'Invoice tidy-up', state: 'running', work: false, since: at(14) }, { title: 'Map drawing', state: 'running', work: false, since: at(14) }] }),
+  spotify: M({ isPlaying: true, track: { name: 'An Invented Song', artists: ['The Placeholders'] }, progressMs: 1, durationMs: 9 }) } }, null, 1));

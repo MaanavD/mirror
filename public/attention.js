@@ -1,8 +1,8 @@
 // Shared, clock-driven presentation model. No network, DOM, or side effects.
 export const MINUTE = 60_000;
 const WINDOWS = { calendar: 20, notion: 20, weather: 45, leaveby: 15,
-  aqi: 60, astro: 180, wellness: 180, countdown: 360, spotify: 2, nanoleaf: 1,
-  news: 45, quote: 2160, hermy: 20, chipdrop: 1440, mystery: 10080, workboard:20, progress:20, agents:.5 };
+  aqi: 60, astro: 180, wellness: 180, countdown: 360, spotify: 2, lights: 1,
+  news: 45, quote: 2160, hermy: 20, workboard:20, progress:20, threads:1, alarm: 3, year: 1440 };
 export const instant = (value) => value == null || value === '' ? NaN
   : typeof value === 'number' ? value : Date.parse(value);
 export function fresh(entry, name, now = Date.now()) {
@@ -144,4 +144,23 @@ export function sunlightFor(entry, now, zone = 'America/Los_Angeles') {
     out.push({kind:'sunset', title:`Sunset ${timeLabel(sunset,zone)}`, detail:minutes<=120 ? minutes<=1?'Sunset now':`In ${minutes>=60?`${Math.floor(minutes/60)}h `:''}${minutes%60?`${minutes%60}m`:''}`.trim() : null});
   }
   return out;
+}
+
+/**
+ * The day's UV in one line: when it's worth sunscreen (UV ≥ 3) and the peak.
+ * {peak, peakAt, from, to, state: 'low' | 'ahead' | 'now' | 'past'} | null
+ */
+export function uvDayFor(entry, now, zone = 'America/Los_Angeles') {
+  if (!fresh(entry, 'astro', now)) return null;
+  const today = dateKey(now, zone);
+  const hours = (entry.data?.uvHours ?? [])
+    .map(h => ({ at: instant(h.at), uv: h.uv }))
+    .filter(h => Number.isFinite(h.at) && Number.isFinite(h.uv) && h.uv >= 0 && dateKey(h.at, zone) === today)
+    .sort((a, b) => a.at - b.at);
+  if (!hours.length) return null;
+  const peak = hours.reduce((best, h) => h.uv > best.uv ? h : best);
+  const strong = hours.filter(h => h.uv >= 3);
+  if (!strong.length) return { peak: peak.uv, peakAt: peak.at, from: null, to: null, state: 'low' };
+  const from = strong[0].at, to = strong.at(-1).at + 60 * MINUTE;
+  return { peak: peak.uv, peakAt: peak.at, from, to, state: now < from ? 'ahead' : now < to ? 'now' : 'past' };
 }

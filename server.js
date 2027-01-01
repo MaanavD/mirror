@@ -3,15 +3,17 @@ import express from 'express';
 import config from './src/config.js';
 import { DiskCache } from './src/cache.js';
 import { DisplayController, requireDisplayToken } from './src/display.js';
+import { NightGuard } from './src/night-guard.js';
+import { Reminder } from './src/reminder.js';
 import { createLogger } from './src/logger.js';
 import modules from './src/modules/index.js';
 import { createPresenceHandler } from './src/presence.js';
-import { createSensorHandler } from './src/sensors.js';
+import { createSensorHandler, requestWalkBy } from './src/sensors.js';
 import { Scheduler } from './src/scheduler.js';
 import { createEventStream } from './src/sse.js';
 import { Store } from './src/store.js';
 import { Voice } from './src/voice.js';
-import { mountLiveDashboard } from './src/frontend-release.js';
+import { mountLiveDashboard, RELEASE_FILES } from './src/frontend-release.js';
 import { dashboardState } from './src/dashboard-state.js';
 
 const log = createLogger('mirror');
@@ -24,9 +26,14 @@ const scheduler = new Scheduler({ store, config, log: createLogger('scheduler') 
 const events = createEventStream({ store, log: createLogger('sse'),
   project: (state, req) => req.query.view === 'dashboard' ? dashboardState(state) : state });
 const sensors = { present: null, lux: null, updatedAt: null };
-const sensorHandler = createSensorHandler({ events, state: sensors, log: createLogger('sensors') });
+const sensorHandler = createSensorHandler({
+  events, state: sensors, log: createLogger('sensors'),
+  onWalkBy: !config.mock && process.env.BEDROOM_WALK_BY === '1' ? () => requestWalkBy() : null,
+});
 const display = new DisplayController({ config, store, log: createLogger('display') });
 const voice = new Voice({ config, log: createLogger('voice') });
+const night = new NightGuard({ config, store, display, log: createLogger('night') });
+const reminder = new Reminder({ config, store, display, night, cache });
 
 const app = express();
 app.disable('x-powered-by');
@@ -55,7 +62,7 @@ app.get('/api/events', events.handler);
 // Only the room-light state is needed by the Pi brightness controller.
 app.get('/api/lighting', (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json(store.snapshot().modules.nanoleaf ?? { data: null, fetchedAt: null, stale: true });
+  res.json(store.snapshot().modules.lights ?? { data: null, fetchedAt: null, stale: true });
 });
 
 // Read-only telemetry from the Pi sensor controller. The dashboard uses this
@@ -98,7 +105,9 @@ app.post('/api/display/manual', requireDisplayToken(config), async (req, res) =>
     if (mode !== 'on') return res.status(400).json({ error: 'percent requires mode on' });
   }
 
-  return res.json(await display.manual(mode, { percent, durationSec }));
+  const result = await display.manual(mode, { percent, durationSec });
+  night.noteManual(mode);
+  return res.json(result);
 });
 
 // Hermy.EXE dialogue: push a short output-only message to the mirror.
@@ -141,6 +150,7 @@ app.get('/healthz', (_req, res) => {
     uptimeSec: Math.round(process.uptime()),
     sseClients: events.size,
     display: { on: store.displayOn },
+    sleep: store.snapshot().sleep,
     modules: store.status(),
   });
 });
@@ -151,9 +161,8 @@ app.get('/healthz', (_req, res) => {
 
 mountLiveDashboard(app, config.publicDir);
 
-app.get('/preview', (_req, res) => {
-  res.sendFile(path.join(config.publicDir, 'preview.html'));
-});
+// Any non-kiosk view scales the 1080×1920 canvas to fit the window.
+app.get('/preview', (_req, res) => res.redirect(302, '/dashboard'));
 
 app.use(
   express.static(config.publicDir, {
@@ -161,10 +170,9 @@ app.use(
     setHeaders(res, filePath) {
       // Hot-swapped dashboard files must reflect deploys immediately. Other
       // static assets keep a short cache because they are not hot-swapped.
-      const noStore = filePath.endsWith('.html')
-        || ['app.js', 'styles.css', 'hermy_sprites.png', 'dashboard.js', 'dashboard.css',
-          'attention.js', 'day-model.js', 'dashboard-examples.js', 'live-updates.js',
-          'hermy-sheet-v4.png'].includes(path.basename(filePath));
+      // Trial pages under /wizard change often, and a stale script on the wall is hard to notice.
+      const noStore = filePath.endsWith('.html') || RELEASE_FILES.includes(path.basename(filePath))
+        || filePath.includes(`${path.sep}wizard${path.sep}`);
       res.set('Cache-Control', noStore ? 'no-store' : 'public, max-age=300');
     },
   }),
@@ -200,7 +208,9 @@ const server = app.listen(config.port, config.host, () => {
 // and disk-cached data is already being served.
 store.refreshAll('boot').then(() => log.info('initial refresh complete'));
 scheduler.start();
-display.startSchedule();
+night.start();
+display.startReconcile();
+if (!config.mock) reminder.start();
 
 // Hermy's ears: after every publish, look for transitions worth speaking
 // about (readiness extremes, weather battles, flight day, area clean).
@@ -212,6 +222,8 @@ async function shutdown(signal) {
   shuttingDown = true;
   log.info(`${signal} — shutting down`);
   scheduler.stop();
+  night.stop();
+  reminder.stop();
   display.stop();
   events.closeAll();
   await cache.close();

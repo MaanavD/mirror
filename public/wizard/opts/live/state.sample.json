@@ -1,0 +1,457 @@
+{
+ "sampleNow": "2027-03-09T22:10:00.000Z",
+ "display": {
+  "on": true
+ },
+ "modules": {
+  "calendar": {
+   "data": {
+    "configured": true,
+    "coverageComplete": true,
+    "timeZone": "America/Los_Angeles",
+    "events": [
+     {
+      "id": "a",
+      "title": "Morning run",
+      "allDay": false,
+      "busy": true,
+      "optional": false,
+      "start": "2027-03-09T16:00:00.000Z",
+      "end": "2027-03-09T16:40:00.000Z",
+      "calendarId": "primary",
+      "location": null
+     },
+     {
+      "id": "b",
+      "title": "Standup",
+      "allDay": false,
+      "busy": true,
+      "optional": false,
+      "start": "2027-03-09T18:00:00.000Z",
+      "end": "2027-03-09T18:15:00.000Z",
+      "calendarId": "someone@example.com",
+      "location": null
+     },
+     {
+      "id": "c",
+      "title": "Launch planning",
+      "allDay": false,
+      "busy": true,
+      "optional": false,
+      "start": "2027-03-09T18:15:00.000Z",
+      "end": "2027-03-09T19:00:00.000Z",
+      "calendarId": "someone@example.com",
+      "location": "Room 4"
+     },
+     {
+      "id": "d",
+      "title": "Lunch with a friend",
+      "allDay": false,
+      "busy": true,
+      "optional": false,
+      "start": "2027-03-09T20:30:00.000Z",
+      "end": "2027-03-09T21:30:00.000Z",
+      "calendarId": "primary",
+      "location": "The Corner Table, 12 Long Street"
+     },
+     {
+      "id": "e",
+      "title": "Design review",
+      "allDay": false,
+      "busy": true,
+      "optional": false,
+      "start": "2027-03-09T23:30:00.000Z",
+      "end": "2027-03-10T00:15:00.000Z",
+      "calendarId": "someone@example.com",
+      "location": "Room 2"
+     },
+     {
+      "id": "f",
+      "title": "Dry run of the autumn demo",
+      "allDay": false,
+      "busy": true,
+      "optional": false,
+      "start": "2027-03-10T00:15:00.000Z",
+      "end": "2027-03-10T00:45:00.000Z",
+      "calendarId": "someone@example.com",
+      "location": null
+     },
+     {
+      "id": "g",
+      "title": "Bouldering",
+      "allDay": false,
+      "busy": true,
+      "optional": false,
+      "start": "2027-03-10T02:30:00.000Z",
+      "end": "2027-03-10T04:00:00.000Z",
+      "calendarId": "primary",
+      "location": null
+     },
+     {
+      "id": "h",
+      "title": "Pick up the parcel",
+      "allDay": false,
+      "busy": true,
+      "optional": false,
+      "start": "2027-03-10T04:30:00.000Z",
+      "end": "2027-03-10T04:50:00.000Z",
+      "calendarId": "primary",
+      "location": null
+     },
+     {
+      "id": "t",
+      "title": "Weekly planning",
+      "allDay": false,
+      "busy": true,
+      "optional": false,
+      "start": "2027-03-10T18:00:00.000Z",
+      "end": "2027-03-10T18:30:00.000Z",
+      "calendarId": "someone@example.com",
+      "location": null
+     }
+    ]
+   },
+   "stale": false,
+   "fetchedAt": 0
+  },
+  "weather": {
+   "data": {
+    "current": {
+     "temp": 12,
+     "code": 2,
+     "text": "partly cloudy"
+    },
+    "today": {
+     "hi": 14,
+     "lo": 7
+    },
+    "tomorrow": {
+     "hi": 13,
+     "lo": 8,
+     "code": 61,
+     "text": "light rain"
+    },
+    "hours": [
+     {
+      "at": "2027-03-09T16:00:00.000Z",
+      "temp": 12,
+      "code": 2
+     },
+     {
+      "at": "2027-03-09T18:00:00.000Z",
+      "temp": 12,
+      "code": 2
+     },
+     {
+      "at": "2027-03-09T20:00:00.000Z",
+      "temp": 12,
+      "code": 3
+     },
+     {
+      "at": "2027-03-09T22:00:00.000Z",
+      "temp": 12,
+      "code": 3
+     },
+     {
+      "at": "2027-03-10T00:00:00.000Z",
+      "temp": 12,
+      "code": 3
+     },
+     {
+      "at": "2027-03-10T02:00:00.000Z",
+      "temp": 12,
+      "code": 61
+     },
+     {
+      "at": "2027-03-10T04:00:00.000Z",
+      "temp": 12,
+      "code": 61
+     },
+     {
+      "at": "2027-03-10T06:00:00.000Z",
+      "temp": 12,
+      "code": 3
+     },
+     {
+      "at": "2027-03-10T08:00:00.000Z",
+      "temp": 12,
+      "code": 3
+     },
+     {
+      "at": "2027-03-10T10:00:00.000Z",
+      "temp": 12,
+      "code": 3
+     },
+     {
+      "at": "2027-03-10T12:00:00.000Z",
+      "temp": 12,
+      "code": 3
+     },
+     {
+      "at": "2027-03-10T14:00:00.000Z",
+      "temp": 12,
+      "code": 3
+     }
+    ]
+   },
+   "stale": false,
+   "fetchedAt": 0
+  },
+  "astro": {
+   "data": {
+    "sunriseAt": "2027-03-09T14:30:00.000Z",
+    "sunsetAt": "2027-03-10T02:09:00.000Z",
+    "uvHours": [
+     {
+      "at": "2027-03-09T08:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-09T09:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-09T10:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-09T11:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-09T12:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-09T13:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-09T14:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-09T15:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-09T16:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-09T17:00:00.000Z",
+      "uv": 0.5999999999999996
+     },
+     {
+      "at": "2027-03-09T18:00:00.000Z",
+      "uv": 1.6999999999999997
+     },
+     {
+      "at": "2027-03-09T19:00:00.000Z",
+      "uv": 2.8
+     },
+     {
+      "at": "2027-03-09T20:00:00.000Z",
+      "uv": 3.9
+     },
+     {
+      "at": "2027-03-09T21:00:00.000Z",
+      "uv": 5
+     },
+     {
+      "at": "2027-03-09T22:00:00.000Z",
+      "uv": 3.9
+     },
+     {
+      "at": "2027-03-09T23:00:00.000Z",
+      "uv": 2.8
+     },
+     {
+      "at": "2027-03-10T00:00:00.000Z",
+      "uv": 1.6999999999999997
+     },
+     {
+      "at": "2027-03-10T01:00:00.000Z",
+      "uv": 0.5999999999999996
+     },
+     {
+      "at": "2027-03-10T02:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-10T03:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-10T04:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-10T05:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-10T06:00:00.000Z",
+      "uv": 0
+     },
+     {
+      "at": "2027-03-10T07:00:00.000Z",
+      "uv": 0
+     }
+    ]
+   },
+   "stale": false,
+   "fetchedAt": 0
+  },
+  "notion": {
+   "data": {
+    "configured": true,
+    "items": [
+     {
+      "id": "1",
+      "title": "Book the dentist",
+      "due": "2027-03-09"
+     },
+     {
+      "id": "2",
+      "title": "Fix the bicycle light",
+      "status": "In progress"
+     },
+     {
+      "id": "3",
+      "title": "Return the library books"
+     }
+    ]
+   },
+   "stale": false,
+   "fetchedAt": 0
+  },
+  "countdown": {
+   "data": {
+    "items": []
+   },
+   "stale": false,
+   "fetchedAt": 0
+  },
+  "year": {
+   "data": {
+    "plans": [
+     {
+      "title": "Weekend by the lake",
+      "from": "2027-03-20",
+      "to": "2027-03-22"
+     }
+    ]
+   },
+   "stale": false,
+   "fetchedAt": 0
+  },
+  "alarm": {
+   "data": {
+    "known": true,
+    "at": "2027-03-10T16:00:00.000Z",
+    "echo": "2027-03-10T16:00:00.000Z",
+    "bed": null,
+    "alone": false,
+    "lampsAt": "2027-03-10T15:45:00.000Z"
+   },
+   "stale": false,
+   "fetchedAt": 0
+  },
+  "lights": {
+   "data": {
+    "lights": [
+     {
+      "entityId": "light.hue_go_1",
+      "name": "Go",
+      "on": true,
+      "brightness": 255,
+      "rgb": null
+     },
+     {
+      "entityId": "light.hue_iris_1",
+      "name": "Iris",
+      "on": true,
+      "brightness": 150,
+      "rgb": [
+       90,
+       130,
+       255
+      ]
+     },
+     {
+      "entityId": "light.bedroom_lamp",
+      "name": "Lamp",
+      "on": true,
+      "brightness": 45,
+      "rgb": null
+     },
+     {
+      "entityId": "light.bedroom_lantern",
+      "name": "Lantern",
+      "on": false,
+      "brightness": 0,
+      "rgb": null
+     }
+    ]
+   },
+   "stale": false,
+   "fetchedAt": 0
+  },
+  "wellness": {
+   "data": {
+    "dayWindow": {
+     "lastNight": {
+      "wakeAt": "2027-03-09T15:40:00.000Z",
+      "durationHours": 7.4,
+      "score": 84
+     }
+    }
+   },
+   "stale": false,
+   "fetchedAt": 0
+  },
+  "threads": {
+   "data": {
+    "open": 9,
+    "threads": [
+     {
+      "title": "Garden plan",
+      "state": "waiting",
+      "work": false,
+      "since": "2027-03-09T22:00:00.000Z"
+     },
+     {
+      "title": "Invoice tidy-up",
+      "state": "running",
+      "work": false,
+      "since": "2027-03-09T22:00:00.000Z"
+     },
+     {
+      "title": "Map drawing",
+      "state": "running",
+      "work": false,
+      "since": "2027-03-09T22:00:00.000Z"
+     }
+    ]
+   },
+   "stale": false,
+   "fetchedAt": 0
+  },
+  "spotify": {
+   "data": {
+    "isPlaying": true,
+    "track": {
+     "name": "An Invented Song",
+     "artists": [
+      "The Placeholders"
+     ]
+    },
+    "progressMs": 1,
+    "durationMs": 9
+   },
+   "stale": false,
+   "fetchedAt": 0
+  }
+ }
+}

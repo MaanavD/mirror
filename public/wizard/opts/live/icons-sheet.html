@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><style>html,body{margin:0;background:#000}text{fill:#a39168;font:italic 22px serif}</style>
+<svg id=s width=1080 height=620 viewBox="0 0 1080 620"></svg><script type=module>
+import { ICONS } from './icons.js';
+const s=document.getElementById('s');let i=0;
+for(const [k,d] of Object.entries(ICONS)){const x=60+(i%5)*200,y=50+Math.floor(i/5)*190;i++;
+ s.insertAdjacentHTML('beforeend',`<g transform="translate(${x},${y}) scale(2.4)" fill=none stroke=#ecdcb4 stroke-width=1.5 stroke-linecap=round stroke-linejoin=round><path d="${d}"/></g><g transform="translate(${x+128},${y+70})" fill=none stroke=#ecdcb4 stroke-width=1.6 stroke-linecap=round stroke-linejoin=round><path d="${d}"/></g><text x=${x} y=${y+150}>${k}</text>`)}
+window.ready=1</script>

@@ -29,9 +29,10 @@ npm run dev            # MOCK=1, watch mode
 ```
 
 - `http://localhost:8390/` — the dashboard (looks correct only at 1080×1920)
-- `http://localhost:8390/preview` — same page inside a scaled 1080×1920 frame
-- `http://localhost:8390/mockups/editorial.html` — design direction A
-- `http://localhost:8390/mockups/instrument.html` — design direction B
+- `http://localhost:8390/dashboard` — the same canvas scaled to fit any window
+- `http://localhost:8390/dashboard?example=<kind>` — pinned scenarios: `day`, `now`,
+  `soon`, `morning`, `winddown`, `bedtime`, `quiet`, `threads`, `linger`, `leave`,
+  `alarm`, `stale`
 - `http://localhost:8390/healthz` — per-module fetch status
 
 Mock mode serves a full varied day: all-day + timed events across today and
@@ -79,25 +80,27 @@ reference; the table below is the summary.
 | Key | Default | Notes |
 | --- | --- | --- |
 | `PORT` | `8390` | Kiosk URL is `http://<host>:8390` |
-| `LAT` / `LON` | Seattle | Passed straight to Open-Meteo |
+| `LAT` / `LON` | San Francisco | Passed straight to Open-Meteo |
 | `TIMEZONE` | `America/Los_Angeles` | Drives today/tomorrow, 4am rotation, schedule |
 | `GOOGLE_CLIENT_SECRET_FILE` | `secrets/client_secret.json` | `{installed:{client_id,client_secret}}` |
 | `GOOGLE_TOKEN_FILE` | `secrets/token.json` | `{refresh_token}` |
 | `GOOGLE_CALENDAR_IDS` | — | Comma-separated; merged chronologically |
 | `NOTION_TOKEN` | — | Empty ⇒ todos module is a stub |
 | `NOTION_DATABASE_ID` | `881a4949…b939` | |
-| `HA_URL` | `http://127.0.0.1:8123` | Home Assistant REST endpoint for Nanoleaf state |
+| `HA_URL` | `http://127.0.0.1:8123` | Home Assistant REST endpoint for the lamps |
 | `HA_TOKEN_FILE` | `/home/hermes/.hermes/ha_token` | Read server-side; never exposed to the browser |
 | `ZENQUOTES_MODE` | `today` | `today` or `random` |
 | `DISPLAY_TOKEN` | — | Bearer token for `/api/display/*`; empty ⇒ 503 |
 | `PI_AGENT_URL` | — | e.g. `http://pi.tailnet:8420`; empty ⇒ soft state only |
 | `PI_AGENT_TOKEN` | — | Must match the Pi's |
-| `DISPLAY_OFF_TIME` | `00:30` | Scheduled blackout, local `HH:MM` |
-| `DISPLAY_ON_TIME` | — | Optional scheduled wake |
+| `SLEEP_LATEST_BED` | `00:30` | Latest planned bed time (falls back to `DISPLAY_OFF_TIME`) |
+| `SLEEP_LOCK_GRACE_MIN` | `30` | Minutes after bed before presence stops waking the panel |
+| `SLEEP_HOURS` | `8` | Wake = bed + this, unless an Eight Sleep alarm is enabled |
+| `SLEEP_GUARD` | `1` | `0` keeps the night schedule on the glass but never holds the panel dark |
 | `MOCK` | `0` | `1` ⇒ every module serves mock data |
 
 Refresh cadences are code, not config: weather 15 min, calendar 5 min, notion
-5 min, Nanoleaf 15 sec, quote once daily at 04:00 local.
+5 min, lights 15 sec, quote once daily at 04:00 local.
 
 ---
 
@@ -298,11 +301,37 @@ curl -fsS -X POST http://HOST:8390/api/display/off \
 
 Response: `{"ok":true,"on":true,"source":"api","relay":"ok"}`. `relay` is `ok`,
 `unreachable` (Pi asleep or offline — soft state still flipped), `disabled` (no
-`PI_AGENT_URL`) or `mock`.
+`PI_AGENT_URL`) or `mock`. `ignored` means a manual hold on the Pi refused the
+write, and `failed` means the panel reported the opposite state; both return the
+panel's real `on` value and leave soft state matching it.
 
 Soft state is what the mirror actually obeys: display off fades the whole
 dashboard to pure black, pushed to every client instantly over SSE. On a two-way
-mirror, black **is** off — the panel relay is a power optimisation on top.
+mirror, black **is** off — the panel relay is a power optimisation on top. The
+server also polls `/display/status` every 30s (`DISPLAY_RECONCILE_MS`) and
+corrects soft state if the panel and dashboard ever disagree.
+
+### Walk-by lighting
+
+Set `BEDROOM_WALK_BY=1` to send fresh clear-to-occupied transitions from
+`/api/sensors` to the local bedroom bridge on port 8875. The bridge checks
+occupancy, daylight, sleep and manual overrides before turning on lights.
+Mock mode and display animation pings never trigger lighting.
+
+Hue sometimes reports a lamp as on and drops it again within seconds. After
+lighting the room the server therefore asks the bridge to `retry` every 10
+seconds, up to three times, until no lamp had to be sent again. The bridge
+(`~/homeassistant/surface-voice/bedroom_lights.py`) tells those drops from a
+person's switch-off, which still keeps the room dark for 30 minutes.
+
+### Magnesium reminder
+
+Ten hours before the alarm (Echo or Eight Sleep), or before the planned wake time
+without one, `src/reminder.js` lights the mirror for about 30 seconds and puts
+"Magnesium glycinate" at the top of the live map. It happens once a night, and
+only when Home Assistant says Maanav is home, out of bed and awake; until then it
+waits, and gives up at bed time. It lights through the dark hold of an armed
+alarm, but not through an "off" given by hand. The note stays on the map until bed.
 
 ### Presence → full-intensity motion
 
@@ -323,8 +352,45 @@ kiosk over SSE, nothing more. Body fields are all optional — `present` (defaul
 `true`), `source`, `holdMs`. Between 22:30 and 05:00 the mirror is in `night` and
 ignores the escalation, and `prefers-reduced-motion` disables it everywhere.
 
-`DISPLAY_OFF_TIME` (default 00:30) is a scheduled fallback so the mirror never
-stays lit all night. Waking is external.
+### The night lock
+
+`src/night-guard.js` keeps the panel dark while you sleep. The schedule
+(`public/sleep-model.js`, shared with the dashboard) is:
+
+- **bed** = first meeting tomorrow − 8.5h, never later than `SLEEP_LATEST_BED` (00:30).
+  `SLEEP_PLAN` changes that latest time from a given evening on. Meetings where
+  you are an optional guest are ignored
+- **night** starts `SLEEP_LOCK_GRACE_MIN` after bed and lasts until **wake**: the
+  enabled Eight Sleep alarm, or bed + `SLEEP_HOURS`
+
+During the night the guard parks a manual "off" hold on the pi-agent that
+expires at wake time. It only arms once the panel is already off, so being at
+the mirror past bedtime never blanks it; walking away does. Waking in the
+night, lights, getting up — none of it wakes the glass. Only a manual
+`POST /api/display/manual {"mode":"on"}` releases a night early.
+`/api/state.sleep` and `/healthz` show the current phase.
+
+While the panel is dark for the night (the off hold or the schedule's locked
+window), the Pi's backlight controller stops reading the presence sensor and
+the BH1750 lux sensor, sends no walk-by telemetry, and cannot wake the
+backlight. It starts sensing again at wake or when an off hold is released.
+
+### Eight Sleep summaries and alarms
+
+Run `python3 scripts/eight_sleep.py login` as the mirror service user.
+Open the printed URL in a browser on that machine and grant sleep and device
+reads. The loopback callback stores renewable credentials in
+`~/.config/smart-mirror/eight-sleep-oauth.json` with mode 0600. Keep this file
+private. The client uses Python 3.10+ and the standard library.
+
+The mirror uses [Eight Sleep’s official server](https://public-api.8slp.net/connectors)
+for wake time, sleep fitness score, up to seven nights of daily HRV and score
+averages, and the next scheduled Pod alarm. Home Assistant supplies Echo and
+light states. An unavailable Pod alarm does not count as proof of no alarm.
+
+Repeat login to renew a revoked connection. Eight Sleep groups local clients
+under “Tools on your computer”, so disconnecting that entry also affects
+other local clients.
 
 ### Eight Sleep → display on
 
@@ -377,9 +443,8 @@ curl -fsS -X POST http://HOST:8390/api/display/on \
 | `POST` | `/api/say` | Push a line of Hermy dialogue. Bearer `DISPLAY_TOKEN` |
 | `POST` | `/api/presence` | "Someone is at the mirror" — runs the animations at full intensity for 90s. Bearer `DISPLAY_TOKEN` |
 | `GET` | `/healthz` | Per-module ok/error/age, SSE client count |
-| `GET` | `/preview` | Scaled 1080×1920 frame (dev) |
-| `GET` | `/mockups/editorial.html` | Design direction A |
-| `GET` | `/mockups/instrument.html` | Design direction B |
+| `POST` | `/api/display/manual` | `{mode:on|off|auto, duration_s?, percent?}` hold. Bearer `DISPLAY_TOKEN` |
+| `GET` | `/dashboard` | The mirror page; `?view=mirror` is the kiosk, `?example=` scenarios |
 
 `/api/state`:
 
@@ -444,7 +509,8 @@ src/
   store.js             the /api/state blob, subscribers, refresh orchestration
   scheduler.js         interval + wall-clock cadences
   sse.js               GET /api/events
-  display.js           bearer auth, soft state, Pi relay, schedule
+  display.js           bearer auth, soft state, Pi relay and holds
+  night-guard.js       keeps the panel dark during the night phase
   http.js              fetch with hard timeouts
   time.js              Intl-only timezone math
   logger.js
@@ -457,11 +523,16 @@ src/
     quote.js           zenquotes + tone filter + local fallback
     quotes-fallback.json
     notion.js          todos (stub until the DB is shared)
+    threads.js         T3 Code threads that are not settled, on every machine in T3_SERVERS
+    lights.js          the four bedroom lamps, from Home Assistant
+    alarm.js           the next wake alarm from Home Assistant and Eight Sleep
+    year.js            trips, weddings, birthdays: Notion Goals Tracker + calendar
 public/
-  index.html app.js styles.css   the dashboard
-  preview.html                   scaled dev frame
-  mockups/editorial.html         design direction A
-  mockups/instrument.html        design direction B
+  dashboard.html/.css/.js         the mirror page (hot-reloads on deploy)
+  day-model.js                    headline + "rest of today" stream (pure)
+  sleep-model.js                  the night schedule, shared with the server
+  attention.js                    freshness + calendar helpers
+  dashboard-examples.js           ?example= scenarios
 pi-agent/agent.js      zero-dep display power relay for the Pi
 systemd/               mirror-server · mirror-kiosk · pi-agent units
 test/                  node --test: wmo, quote fallback, cache staleness
